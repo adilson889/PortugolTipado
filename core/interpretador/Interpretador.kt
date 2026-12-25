@@ -114,7 +114,6 @@ class Interpretador(
     private val saida = StringBuilder()
     private val funcoes = mutableMapOf<String, DeclaracaoFuncao>()
     private val structs = mutableMapOf<String, DeclaracaoStruct>()
-    private val tiposDeclarados = mutableMapOf<String, Tipo>() // nome variável -> tipo (para leia() saber converter)
 
     private var passos = 0
 
@@ -122,7 +121,6 @@ class Interpretador(
         saida.clear()
         funcoes.clear()
         structs.clear()
-        tiposDeclarados.clear()
         passos = 0
         janelaAberta = false
         componentesNoQuadro = 0
@@ -194,18 +192,17 @@ class Interpretador(
                     // inteiro x = leia("id"): le o campo do HTML (biblioteca 'interface')
                     lerCampoNaDeclaracao(inicial, comando.tipo, ambiente)
                 } else if (inicial != null) {
-                    val v = avaliar(inicial, ambiente)
+                    val v = copiar(avaliar(inicial, ambiente))
                     // Se o tipo declarado é struct e o valor veio como {} (ArrayLiteral),
                     // converte para Valor.Struct usando a ordem dos campos declarados.
                     if (comando.tipo.nomeStruct != null && !comando.tipo.ehArray && v is Valor.Array) {
                         converterParaStruct(comando.tipo.nomeStruct, v)
                     } else {
-                        v
+                        ajustarAoTipo(v, comando.tipo)
                     }
                 } else {
                     valorPadrao(comando.tipo)
                 }
-                tiposDeclarados[comando.nome] = comando.tipo
                 ambiente.declarar(comando.nome, valor)
             }
             is ComandoImprimir -> {
@@ -217,9 +214,9 @@ class Interpretador(
             }
             is ComandoLer -> {
                 val alvo = comando.alvo
-                val tipoAlvo = if (alvo is Identificador) tiposDeclarados[alvo.nome] else null
+                val atual = avaliar(alvo, ambiente)
                 var textoDigitado = fonteEntrada?.pedirValor(comando.linha) ?: "0"
-                if (tipoAlvo?.base == TipoDado.TEXTO) {
+                if (atual is Valor.Texto) {
                     // A leitura no C rejeita linhas que não caibam no texto local.
                     // A aplicação e o APK voltam a pedir a entrada.
                     while (textoDigitado.toByteArray(Charsets.UTF_8).size >= 256) {
@@ -228,10 +225,7 @@ class Interpretador(
                         textoDigitado = fonteEntrada.pedirValor(comando.linha)
                     }
                 }
-                val valorLido = converterTextoParaTipo(textoDigitado, tipoAlvo)
-                if (alvo is Identificador) {
-                    ambiente.atribuir(alvo.nome, valorLido)
-                }
+                atribuirValorEm(alvo, converterTextoParaTipo(textoDigitado, atual), ambiente)
             }
             is ComandoRetorna -> {
                 val v = comando.valor?.let { avaliar(it, ambiente) } ?: Valor.Vazio
@@ -300,7 +294,7 @@ class Interpretador(
                 for (item in itens) {
                     contarPasso(comando.linha)
                     ambiente.entrarEscopo()
-                    ambiente.declarar(comando.nomeElemento, item)
+                    ambiente.declarar(comando.nomeElemento, copiar(item))
                     try {
                         executarBloco(comando.corpo, ambiente)
                     } catch (s: SinalDispensar) {
@@ -340,9 +334,7 @@ class Interpretador(
             }
             is Atribuicao -> executarAtribuicao(comando, ambiente)
             is IncrementoDecremento -> {
-                val atual = avaliarAlvoNumerico(comando.alvo, ambiente)
-                val novo = if (comando.operador == "++") atual + 1 else atual - 1
-                atribuirValorEm(comando.alvo, numeroParaValor(atual, novo), ambiente)
+                incrementar(comando, ambiente)
             }
             is ExpressaoComando -> avaliar(comando.expressao, ambiente)
             is Componente -> executarComponente(comando, ambiente)
@@ -394,11 +386,11 @@ class Interpretador(
             campos[campoDecl.nome] = when {
                 valorBruto == null -> valorPadrao(campoDecl.tipo)
                 // Campo array de struct com sub-literal aninhado {8, 9, 7}
-                campoDecl.tipo.ehArray && valorBruto is Valor.Array -> valorBruto
+                campoDecl.tipo.ehArray && valorBruto is Valor.Array -> ajustarAoTipo(valorBruto, campoDecl.tipo)
                 // Campo que é outra struct aninhada
                 campoDecl.tipo.nomeStruct != null && valorBruto is Valor.Array ->
                 converterParaStruct(campoDecl.tipo.nomeStruct, valorBruto)
-                else -> valorBruto
+                else -> ajustarAoTipo(copiar(valorBruto), campoDecl.tipo)
             }
         }
         return Valor.Struct(nomeStruct, campos)
@@ -421,15 +413,15 @@ class Interpretador(
 
     private suspend fun atribuirValorEm(alvo: No, valor: Valor, ambiente: Ambiente) {
         when (alvo) {
-            is Identificador -> ambiente.atribuir(alvo.nome, valor)
+            is Identificador -> ambiente.atribuir(alvo.nome, comoDestino(valor, ambiente.caixaDe(alvo.nome)?.valor))
             is AcessoIndice -> {
                 val arrayValor = avaliar(alvo.array, ambiente) as? Valor.Array ?: return
                 val indice = (avaliar(alvo.indice, ambiente) as? Valor.Inteiro)?.v?.toInt() ?: return
-                if (indice in arrayValor.itens.indices) arrayValor.itens[indice] = valor
+                if (indice in arrayValor.itens.indices) arrayValor.itens[indice] = comoDestino(valor, arrayValor.itens[indice])
             }
             is AcessoCampo -> {
                 val objetoValor = avaliar(alvo.objeto, ambiente) as? Valor.Struct ?: return
-                objetoValor.campos[alvo.campo] = valor
+                objetoValor.campos[alvo.campo] = comoDestino(valor, objetoValor.campos[alvo.campo])
             }
             else -> {}
         }
@@ -503,33 +495,61 @@ class Interpretador(
                 ?: throw ErroExecucao("tentou acessar campo de algo que não é struct", expressao.linha)
                 objetoValor.campos[expressao.campo] ?: Valor.Vazio
             }
-            is ArrayLiteral -> Valor.Array(expressao.valores.map { avaliar(it, ambiente) }.toMutableList())
+            is ArrayLiteral -> Valor.Array(expressao.valores.map { copiar(avaliar(it, ambiente)) }.toMutableList())
             is Atribuicao -> { executarAtribuicao(expressao, ambiente); avaliar(expressao.alvo, ambiente) }
-            is IncrementoDecremento -> {
-                val atual = avaliarAlvoNumerico(expressao.alvo, ambiente)
-                val novo = if (expressao.operador == "++") atual + 1 else atual - 1
-                val valorNovo = numeroParaValor(atual, novo)
-                atribuirValorEm(expressao.alvo, valorNovo, ambiente)
-                valorNovo
-            }
+            is IncrementoDecremento -> incrementar(expressao, ambiente)
             else -> Valor.Vazio
         }
     }
 
-    private suspend fun avaliarAlvoNumerico(alvo: No, ambiente: Ambiente): Double {
-        return when (val v = avaliar(alvo, ambiente)) {
-            is Valor.Inteiro -> v.v.toDouble()
-            is Valor.Decimal -> v.v
-            else -> 0.0
+    private suspend fun incrementar(expr: IncrementoDecremento, ambiente: Ambiente): Valor {
+        val passo = if (expr.operador == "++") 1 else -1
+        val novo = when (val v = avaliar(expr.alvo, ambiente)) {
+            is Valor.Decimal -> Valor.Decimal(v.v + passo)
+            is Valor.Inteiro -> Valor.Inteiro(v.v + passo)
+            else -> Valor.Inteiro(passo.toLong())
+        }
+        atribuirValorEm(expr.alvo, novo, ambiente)
+        return novo
+    }
+
+    private fun copiar(v: Valor): Valor = when (v) {
+        is Valor.Struct -> Valor.Struct(v.nomeTipo, v.campos.mapValuesTo(mutableMapOf()) { copiarCampo(it.value) })
+        else -> v
+    }
+
+    // arrays dentro de estruturas são copiados com elas, como no C
+    private fun copiarCampo(v: Valor): Valor = when (v) {
+        is Valor.Array -> Valor.Array(v.itens.mapTo(mutableListOf()) { copiarCampo(it) })
+        else -> copiar(v)
+    }
+
+    private fun ajustarAoTipo(v: Valor, tipo: Tipo): Valor {
+        if (v is Valor.Array && tipo.ehArray) {
+            val elemento = tipo.copy(ehArray = false, ehArray2D = false)
+            for (i in v.itens.indices) {
+                val item = v.itens[i]
+                v.itens[i] = if (item is Valor.Array && tipo.ehArray2D) ajustarAoTipo(item, tipo.copy(ehArray2D = false))
+                    else if (item is Valor.Array && tipo.nomeStruct != null) converterParaStruct(tipo.nomeStruct, item)
+                    else ajustarAoTipo(item, elemento)
+            }
+            return v
+        }
+        if (tipo.nomeStruct != null) return v
+        return when (tipo.base) {
+            TipoDado.REAL, TipoDado.DUPLO, TipoDado.DUPLO_LONGO ->
+                if (v is Valor.Inteiro) Valor.Decimal(v.v.toDouble()) else v
+            TipoDado.INTEIRO, TipoDado.INTEIRO_LONGO, TipoDado.INTEIRO_CURTO,
+            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE ->
+                if (v is Valor.Decimal) Valor.Inteiro(v.v.toLong()) else v
+            else -> v
         }
     }
 
-    private fun numeroParaValor(referencia: Double, novo: Double): Valor {
-        return if (referencia == referencia.toLong().toDouble() && novo == novo.toLong().toDouble()) {
-            Valor.Inteiro(novo.toLong())
-        } else {
-            Valor.Decimal(novo)
-        }
+    private fun comoDestino(novo: Valor, atual: Valor?): Valor = when {
+        atual is Valor.Decimal && novo is Valor.Inteiro -> Valor.Decimal(novo.v.toDouble())
+        atual is Valor.Inteiro && novo is Valor.Decimal -> Valor.Inteiro(novo.v.toLong())
+        else -> copiar(novo)
     }
 
     // -------------------------------------------------------------
@@ -656,7 +676,7 @@ class Interpretador(
                     }
                 }
             } else {
-                ambienteFuncao.declarar(param.nome, avaliar(argExpr, ambienteChamador))
+                ambienteFuncao.declarar(param.nome, ajustarAoTipo(copiar(avaliar(argExpr, ambienteChamador)), param.tipo))
             }
         }
 
@@ -666,7 +686,7 @@ class Interpretador(
             }
             Valor.Vazio
         } catch (sinal: SinalRetorno) {
-            sinal.valor
+            ajustarAoTipo(sinal.valor, funcao.tipoRetorno)
         }
 
         // Propaga de volta o valor final dos parâmetros 'altere' que vieram
@@ -816,17 +836,13 @@ class Interpretador(
 
     /** Converte o texto digitado pelo usuário (via leia()) para o Valor do tipo
     *  declarado da variável, imitando o comportamento de scanf com %d/%f/%s/%c. */
-    private fun converterTextoParaTipo(texto: String, tipo: Tipo?): Valor {
+    private fun converterTextoParaTipo(texto: String, atual: Valor): Valor {
         val limpo = texto.trim()
-        return when (tipo?.base) {
-            TipoDado.INTEIRO, TipoDado.INTEIRO_LONGO, TipoDado.INTEIRO_CURTO,
-            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE, TipoDado.LOGICO ->
-            Valor.Inteiro(limpo.toLongOrNull() ?: 0)
-            TipoDado.REAL, TipoDado.DUPLO, TipoDado.DUPLO_LONGO ->
-            Valor.Decimal(limpo.toDoubleOrNull() ?: 0.0)
-            TipoDado.CARACTERE -> Valor.Caractere(limpo.firstOrNull() ?: ' ')
-            TipoDado.TEXTO -> Valor.Texto(texto.removeSuffix("\n").removeSuffix("\r"))
-            else -> Valor.Inteiro(limpo.toLongOrNull() ?: 0) // fallback seguro
+        return when (atual) {
+            is Valor.Decimal -> Valor.Decimal(limpo.toDoubleOrNull() ?: 0.0)
+            is Valor.Caractere -> Valor.Caractere(limpo.firstOrNull() ?: ' ')
+            is Valor.Texto -> Valor.Texto(texto.removeSuffix("\n").removeSuffix("\r"))
+            else -> Valor.Inteiro(limpo.toLongOrNull() ?: 0)
         }
     }
 
