@@ -1,6 +1,12 @@
 # PortugolTipado
 
-Portugol fortemente tipado que compila para C nativo e legível.
+## Documentação
+
+[Manual](doc/MANUAL.md) · [Tutoriais](doc/tutorial/) · [Índice](doc/README.md) · [Contribuir](doc/mais/contribuir.md)
+
+## Objetivo
+
+O PortugolTipado leva o Portugol para além do ensino de lógica. Mantém a sintaxe em português, acrescenta tipagem forte e compila para C nativo e legível, para que seja possível criar programas reais com o ecossistema C.
 
 ## Exemplo
 
@@ -45,10 +51,6 @@ Programas com `inclua graficos` precisam também de SDL2 e SDL2_ttf.
 | `exemplos/` | programas de exemplo |
 | `doc/` | manual e tutoriais |
 | `tests/`, `testes/` | testes |
-
-## Documentação
-
-[Manual](doc/MANUAL.md) · [Tutoriais](doc/tutorial/) · [Índice](doc/README.md) · [Contribuir](doc/mais/contribuir.md)
 
 ## Licença
 
