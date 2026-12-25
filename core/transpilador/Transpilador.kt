@@ -181,6 +181,7 @@ class Transpilador(
         structs.clear()
         aliasesExternos.clear()
         usouStrcmp = false
+        usaVerificacaoIndice = false
         cabecalhosAutomaticos.clear()
         contadorEscolhaTexto = 0
         memoria.reiniciar()
@@ -278,7 +279,7 @@ class Transpilador(
             if (linhaInclude !in includesH && linhaInclude !in extras) extras.add(linhaInclude)
         }
         // Funcoes auxiliares de leia() (so as usadas); vazio se o programa nao le nada
-        val auxiliares = memoria.gerarAuxiliares()
+        val auxiliares = memoria.gerarAuxiliares() + if (usaVerificacaoIndice) AUX_INDICE else ""
 
         val sbC = StringBuilder()
         if (usaHeaderProprio) {
@@ -545,7 +546,11 @@ class Transpilador(
 
     private fun transpilarDeclaracaoVariavel(decl: DeclaracaoVariavel, nivel: Int): String {
         nomesBufferTexto.remove(decl.nome) // nova declaracao pode ocultar outra variavel
-        tiposVariaveis[decl.nome] = decl.tipo
+        val literal = decl.valorInicial as? ArrayLiteral
+        tiposVariaveis[decl.nome] =
+            if (decl.tipo.ehArray && !decl.tipo.ehArray2D && decl.tipo.tamanhoFixo == null && literal != null)
+                decl.tipo.copy(tamanhoFixo = literal.valores.size)
+            else decl.tipo
         val ind = indentacao(nivel)
         // Em C, 'const' exige valor no mesmo lugar da declaracao (senao nem compila).
         // O PortugolTipado segue a regra do C, nao a do Portugol: aqui e erro de transpilacao,
@@ -769,6 +774,40 @@ class Transpilador(
         return sb.toString()
     }
 
+    private var usaVerificacaoIndice = false
+
+    private fun verificarIndice(acesso: AcessoIndice, indice: String): String {
+        val tipo = inferirTipo(acesso.array)
+        val tamanho = tipo.tamanhoFixo
+        if (!tipo.ehArray || tamanho == null) return indice
+        val expr = acesso.indice
+        val constante = when {
+            expr is Numero && expr.tipo == TipoDado.INTEIRO -> expr.valor.toLong()
+            expr is OperacaoUnaria && expr.operador == "-" ->
+                (expr.operando as? Numero)?.takeIf { it.tipo == TipoDado.INTEIRO }?.let { -it.valor.toLong() }
+            else -> null
+        }
+        if (constante != null) {
+            if (constante < 0 || constante >= tamanho) throw ErroTranspilacao(
+                "Linha ${acesso.linha}: o índice $constante está fora do array (tamanho $tamanho)."
+            )
+            return indice
+        }
+        usaVerificacaoIndice = true
+        cabecalhosAutomaticos.add("stdio")
+        cabecalhosAutomaticos.add("stdlib")
+        return "tc_indice($indice, $tamanho, ${acesso.linha})"
+    }
+
+    private val AUX_INDICE =
+        "static long long tc_indice(long long i, long long tamanho, int linha) {\n" +
+        "    if (i < 0 || i >= tamanho) {\n" +
+        "        fprintf(stderr, \"Linha %d: índice %lld fora do array (tamanho %lld).\\n\", linha, i, tamanho);\n" +
+        "        exit(1);\n" +
+        "    }\n" +
+        "    return i;\n" +
+        "}\n\n"
+
     private fun inferirTamanhoArray(expressaoArray: No): String {
         // Tamanho declarado (variável 'inteiro v[5]' ou campo de struct 'real notas[4]')
         val tamanhoDeclarado: Int? = when (expressaoArray) {
@@ -950,7 +989,7 @@ class Transpilador(
                 transpilarExpressao(arrExpr, parametrosAlterar)
             }
             val idx = transpilarExpressao(expressao.indice, parametrosAlterar)
-            "$arr[$idx]"
+            "$arr[${verificarIndice(expressao, idx)}]"
         }
         is AcessoCampo -> {
             val objExpr = expressao.objeto

@@ -197,4 +197,27 @@ funcao inicio() {
     escreva(x)
 }'
 
+printf '%s\n' 'funcao inicio() {
+    inteiro v[] = {1, 2, 3}
+    inteiro i = 3
+    escreva(v[i])
+}' > "$TMP/fora.port"
+java -jar "$PORT_JAR" -o "$TMP/fora.c" "$TMP/fora.port"
+gcc -o "$TMP/fora" "$TMP/fora.c" -lm
+if "$TMP/fora" >/dev/null 2>"$TMP/fora.log" || ! grep -q 'fora do array' "$TMP/fora.log"; then
+    echo "FALHOU: índice fora do array não foi detetado" >&2
+    exit 1
+fi
+echo "OK (detetado): indice_fora"
+
+printf '%s\n' 'funcao inicio() {
+    inteiro v[2] = {1, 2}
+    escreva(v[2])
+}' > "$TMP/constante.port"
+if java -jar "$PORT_JAR" -o "$TMP/constante.c" "$TMP/constante.port" 2>/dev/null; then
+    echo "FALHOU: índice constante inválido aceite" >&2
+    exit 1
+fi
+echo "OK (rejeitado): indice_constante"
+
 echo "V2.2: todos os casos foram verificados."
