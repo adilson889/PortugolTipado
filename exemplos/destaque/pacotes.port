@@ -1,0 +1,89 @@
+// Ler dados que vêm de fora é onde o C mais falha.
+// Cada pacote é: tipo, tamanho, dados..., soma de verificação.
+
+enumere Tipo { TEXTO, NUMERO }
+
+estrutura Resumo {
+    inteiro lidos
+    inteiro total
+}
+
+implemente Resumo {
+    funcao registe(inteiro tamanho): vazio {
+        eu.lidos += 1
+        eu.total += tamanho
+    }
+}
+
+funcao soma(const octeto d[]): octeto {
+    octeto s = 0
+    para cada (octeto x em d) {
+        s = corte(s + x)
+    }
+    retorne s
+}
+
+funcao abra(const octeto fluxo[], inteiro onde, altere lista octeto dados): inteiro falivel {
+    se (onde + 2 > tamanho_de(fluxo)) {
+        falhe "cabeçalho cortado"
+    }
+    inteiro tamanho = fluxo[onde + 1]
+    inteiro fim = onde + 2 + tamanho
+    se (fim >= tamanho_de(fluxo)) {
+        falhe "o tamanho anunciado é maior do que os dados"
+    }
+    se (soma(fluxo[onde + 2..fim]) != fluxo[fim]) {
+        falhe "soma de verificação errada"
+    }
+    para cada (inteiro i em onde + 2..fim) {
+        dados.acrescente(fluxo[i])
+    }
+    retorne fim + 1
+}
+
+funcao nome(Tipo t): texto {
+    escolha (t) {
+        caso TEXTO:
+            retorne "texto"
+        caso NUMERO:
+            retorne "número"
+    }
+}
+
+// o segundo pacote mente no tamanho
+const octeto FLUXO[] = {0, 3, 79, 108, 97, 28, 1, 200, 42, 42}
+
+teste "um tamanho falso é recusado" {
+    lista octeto d
+    adie libere(d)
+    inteiro p = tente abra(FLUXO, 6, d) senao (erro) {
+        retorne
+    }
+    confirme(falso)
+}
+
+funcao inicio() {
+    estrutura Resumo r = {0, 0}
+    inteiro pos = 0
+
+    enquanto (pos < tamanho_de(FLUXO)) {
+        lista octeto dados
+        adie libere(dados)
+
+        Tipo t = TEXTO
+        se (FLUXO[pos] == 1) {
+            t = NUMERO
+        }
+
+        inteiro proximo = tente abra(FLUXO, pos, dados) senao (erro) {
+            escreva("recusado: ", erro, "\n")
+            pare
+        }
+        pos = proximo
+
+        r.registe(tamanho_de(dados))
+        escreva(nome(t), " com ", tamanho_de(dados), " octetos\n")
+    }
+
+    escreva(r.lidos, " pacote(s), ", r.total, " octetos\n")
+}

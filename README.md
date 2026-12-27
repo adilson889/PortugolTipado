@@ -1,57 +1,81 @@
 # PortugolTipado
 
-## Documentação
+**Programa em português, compila para C, e os erros mais perigosos do C ficam pelo caminho.**
 
-[Manual](doc/MANUAL.md) · [Tutoriais](doc/tutorial/) · [Índice](doc/README.md) · [Contribuir](doc/mais/contribuir.md)
+PortugolTipado é uma linguagem fortemente tipada que gera C legível, para correr onde houver um compilador de C.
 
-## Objetivo
+## O que evita
 
-O PortugolTipado leva o Portugol para além do ensino de lógica. Mantém a sintaxe em português, acrescenta tipagem forte e compila para C nativo e legível, para que seja possível criar programas reais com o ecossistema C.
+| Erro clássico em C | Em PortugolTipado |
+|---|---|
+| Ler ou escrever fora do array | o programa pára e indica a linha |
+| Usar memória depois de `free`, ou libertar duas vezes | não compila |
+| Conta que ultrapassa o limite do tipo, ou divisão por zero | o programa pára e indica a linha |
+| Array sem valor inicial | não compila |
+| Função que acaba sem devolver valor | não compila |
+| Erro devolvido e ignorado | não compila |
+| Caso esquecido numa enumeração | não compila |
 
 ## Exemplo
 
+Ler dados que vêm de fora é onde o C mais falha. Aqui, um tamanho falso é um erro que tem de ser tratado:
+
 ```portugol
-funcao dobro(const inteiro x): inteiro {
-    retorne x * 2
-}
-
-funcao inicio() {
-    const inteiro notas[3] = {10, 15, 20}
-    inteiro soma = 0
-
-    para (inteiro i = 0; i < 3; i++) {
-        soma = soma + notas[i]
+funcao abra(const octeto fluxo[], inteiro onde, altere lista octeto dados): inteiro falivel {
+    se (onde + 2 > tamanho_de(fluxo)) {
+        falhe "cabeçalho cortado"
     }
-
-    escreva("soma = ", soma, "\n")
-    escreva("dobro = ", dobro(soma), "\n")
+    inteiro tamanho = fluxo[onde + 1]
+    inteiro fim = onde + 2 + tamanho
+    se (fim >= tamanho_de(fluxo)) {
+        falhe "o tamanho anunciado é maior do que os dados"
+    }
+    se (soma(fluxo[onde + 2..fim]) != fluxo[fim]) {
+        falhe "soma de verificação errada"
+    }
+    para cada (inteiro i em onde + 2..fim) {
+        dados.acrescente(fluxo[i])
+    }
+    retorne fim + 1
 }
 ```
 
-Há uma zlib simples escrita na linguagem em [exemplos/zlib](exemplos/zlib/zlib.port).
+```
+teste um tamanho falso é recusado: ok
+texto com 3 octetos
+recusado: o tamanho anunciado é maior do que os dados
+1 pacote(s), 3 octetos
+```
 
-## Usar
+Programa completo: [exemplos/destaque/pacotes.port](exemplos/destaque/pacotes.port).
+
+Para algo maior, há uma [zlib escrita na linguagem](exemplos/zlib/zlib.port) que lê dados da zlib original (Huffman dinâmico ainda por fazer).
+
+## Começar
 
 Precisa de Java 17, Gradle e `gcc`.
 
 ```sh
 cd core && gradle fatJar
-java -jar build/libs/port.jar -o programa.c programa.port
-gcc programa.c -o programa -lm
+java -jar build/libs/port.jar -o pacotes.c ../exemplos/destaque/pacotes.port
+gcc pacotes.c -o pacotes -lm
+./pacotes
 ```
 
-Com `--tipagem=segura` ativam-se verificações de tipos e de textos mais rigorosas.
+A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e textos. Programas com `inclua graficos` precisam de SDL2 e SDL2_ttf.
 
-Programas com `inclua graficos` precisam também de SDL2 e SDL2_ttf.
+## Documentação
+
+[Manual](doc/MANUAL.md) · [Referência completa](doc/referencia-completa.md) · [Tutoriais](doc/tutorial/) · [Índice](doc/README.md) · [Contribuir](doc/mais/contribuir.md)
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
 | `core/` | motor da linguagem |
-| `modelos/` | modelos para gerar executáveis e APK |
 | `exemplos/` | programas de exemplo |
 | `doc/` | manual e tutoriais |
+| `modelos/` | modelos para gerar executáveis e APK |
 | `tests/`, `testes/` | testes |
 
 ## Licença

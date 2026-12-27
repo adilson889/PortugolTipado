@@ -23,6 +23,9 @@ class ChecagemMemoria(private val fonte: String) {
     private var estado = Estado()
     private var terminou = false
 
+    private var paradas = mutableListOf<Estado>() // caminhos que saíram com 'pare'
+    private var continuas = mutableListOf<Estado>() // caminhos que saltaram com 'continue'
+
     fun validar(programa: Programa) {
         for (funcao in programa.declaracoesGlobais.filterIsInstance<DeclaracaoFuncao>()) {
             val corpo = funcao.corpo ?: continue
@@ -84,15 +87,31 @@ class ChecagemMemoria(private val fonte: String) {
         saidas.drop(1).forEach { estado.juntar(it) }
     }
 
+    private fun chegam(estados: List<Estado>) {
+        for (outro in estados) {
+            if (terminou) estado = outro.copia() else estado.juntar(outro)
+            terminou = false
+        }
+    }
+
     // duas passagens: apanha o que foi libertado numa volta e usado na seguinte
-    private fun ciclo(volta: () -> Unit) {
+    private fun ciclo(volta: () -> Unit, passo: () -> Unit = {}) {
         val entrada = estado.copia()
+        val paradasDeFora = paradas
+        val continuasDeFora = continuas
+        paradas = mutableListOf()
         repeat(2) {
             terminou = false
+            continuas = mutableListOf()
             volta()
+            chegam(continuas)
+            if (terminou) estado = entrada.copia() else passo()
         }
         terminou = false
         estado.juntar(entrada)
+        chegam(paradas)
+        paradas = paradasDeFora
+        continuas = continuasDeFora
     }
 
     private fun visitar(no: No?) {
@@ -131,6 +150,8 @@ class ChecagemMemoria(private val fonte: String) {
             is ComandoLer -> visitar(no.alvo)
             is ExpressaoComando -> visitar(no.expressao)
             is ComandoRetorna -> { visitar(no.valor); terminou = true }
+            is ComandoDispensar -> { paradas.add(estado.copia()); terminou = true }
+            is ComandoIgnorar -> { continuas.add(estado.copia()); terminou = true }
             is ComandoSe -> {
                 visitar(no.condicao)
                 no.senaoSe.forEach { visitar(it.primeiro) }
@@ -139,17 +160,21 @@ class ChecagemMemoria(private val fonte: String) {
             }
             is ComandoEscolher -> {
                 visitar(no.valor)
+                val paradasDeFora = paradas
+                paradas = mutableListOf()
                 ramos(no.casos.map { it.corpo } + listOfNotNull(no.padrao), no.padrao == null)
+                chegam(paradas)
+                paradas = paradasDeFora
             }
-            is ComandoEnquanto -> ciclo { visitar(no.condicao); bloco(no.corpo) }
-            is ComandoFacaEnquanto -> ciclo { bloco(no.corpo); visitar(no.condicao) }
+            is ComandoEnquanto -> ciclo({ visitar(no.condicao); bloco(no.corpo) })
+            is ComandoFacaEnquanto -> ciclo({ bloco(no.corpo) }, { visitar(no.condicao) })
             is ComandoPara -> {
                 visitar(no.inicializacao)
-                ciclo { visitar(no.condicao); bloco(no.corpo); visitar(no.incremento) }
+                ciclo({ visitar(no.condicao); bloco(no.corpo) }, { visitar(no.incremento) })
             }
             is ComandoParaCada -> {
                 visitar(no.array)
-                ciclo { bloco(no.corpo) }
+                ciclo({ bloco(no.corpo) })
             }
             else -> return
         }
