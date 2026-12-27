@@ -1,0 +1,269 @@
+// zlib simples (RFC 1950 e 1951): comprime em blocos sem compressão e
+// descomprime blocos sem compressão e de Huffman fixo.
+
+const inteiro BASE_TAM[] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258}
+const inteiro EXTRA_TAM[] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0}
+const inteiro BASE_DIST[] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577}
+const inteiro EXTRA_DIST[] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13}
+
+funcao adler32(const octeto d[]): inteiro positivo {
+    inteiro positivo a = 1
+    inteiro positivo b = 0
+    para cada (octeto x em d) {
+        a = (a + x) % 65521
+        b = (b + a) % 65521
+    }
+    retorne b * 65536 + a
+}
+
+funcao comprima(const octeto d[], altere lista octeto saida): vazio {
+    saida.acrescente(0x78)
+    saida.acrescente(0x01)
+
+    inteiro pos = 0
+    faca {
+        inteiro n = tamanho_de(d) - pos
+        se (n > 65535) {
+            n = 65535
+        }
+        logico ultimo = pos + n == tamanho_de(d)
+        se (ultimo) {
+            saida.acrescente(1)
+        } senao {
+            saida.acrescente(0)
+        }
+        saida.acrescente(corte(n))
+        saida.acrescente(corte(n / 256))
+        saida.acrescente(corte(65535 - n))
+        saida.acrescente(corte((65535 - n) / 256))
+        para cada (inteiro i em 0..n) {
+            saida.acrescente(d[pos + i])
+        }
+        pos += n
+    } enquanto (pos < tamanho_de(d))
+
+    inteiro positivo soma = adler32(d)
+    saida.acrescente(corte(soma >> 24))
+    saida.acrescente(corte(soma >> 16))
+    saida.acrescente(corte(soma >> 8))
+    saida.acrescente(corte(soma))
+}
+
+estrutura Leitor {
+    inteiro pos
+    inteiro mascara
+}
+
+implemente Leitor {
+    funcao um_bit(const octeto z[]): inteiro falivel {
+        se (eu.pos >= tamanho_de(z)) {
+            falhe "dados incompletos"
+        }
+        inteiro v = (z[eu.pos] / eu.mascara) % 2
+        eu.mascara *= 2
+        se (eu.mascara == 256) {
+            eu.mascara = 1
+            eu.pos += 1
+        }
+        retorne v
+    }
+
+    // número com o bit menos significativo primeiro
+    funcao numero(const octeto z[], inteiro n): inteiro falivel {
+        inteiro v = 0
+        inteiro peso = 1
+        para cada (inteiro i em 0..n) {
+            inteiro b = tente eu.um_bit(z)
+            v += b * peso
+            peso *= 2
+        }
+        retorne v
+    }
+
+    // código de Huffman: o bit mais significativo vem primeiro
+    funcao codigo(const octeto z[], inteiro anterior, inteiro n): inteiro falivel {
+        inteiro v = anterior
+        para cada (inteiro i em 0..n) {
+            inteiro b = tente eu.um_bit(z)
+            v = v * 2 + b
+        }
+        retorne v
+    }
+
+    funcao simbolo_fixo(const octeto z[]): inteiro falivel {
+        inteiro c = tente eu.codigo(z, 0, 7)
+        se (c <= 23) {
+            retorne 256 + c
+        }
+        inteiro c8 = tente eu.codigo(z, c, 1)
+        se (c8 >= 48 && c8 <= 191) {
+            retorne c8 - 48
+        }
+        se (c8 >= 192 && c8 <= 199) {
+            retorne 280 + c8 - 192
+        }
+        inteiro c9 = tente eu.codigo(z, c8, 1)
+        retorne 144 + c9 - 400
+    }
+
+    funcao alinhe(): vazio {
+        se (eu.mascara != 1) {
+            eu.mascara = 1
+            eu.pos += 1
+        }
+    }
+}
+
+funcao bloco_direto(const octeto z[], altere Leitor l, altere lista octeto saida): vazio falivel {
+    l.alinhe()
+    inteiro n = tente l.numero(z, 16)
+    inteiro contrario = tente l.numero(z, 16)
+    se (n + contrario != 65535) {
+        falhe "tamanho do bloco corrompido"
+    }
+    para cada (inteiro i em 0..n) {
+        inteiro x = tente l.numero(z, 8)
+        saida.acrescente(corte(x))
+    }
+}
+
+funcao bloco_fixo(const octeto z[], altere Leitor l, altere lista octeto saida): vazio falivel {
+    enquanto (verdadeiro) {
+        inteiro s = tente l.simbolo_fixo(z)
+        se (s == 256) {
+            retorne
+        }
+        se (s < 256) {
+            saida.acrescente(corte(s))
+            continue
+        }
+        se (s > 285) {
+            falhe "símbolo inválido"
+        }
+        inteiro extra = tente l.numero(z, EXTRA_TAM[s - 257])
+        inteiro tam = BASE_TAM[s - 257] + extra
+        inteiro d = tente l.codigo(z, 0, 5)
+        se (d > 29) {
+            falhe "distância inválida"
+        }
+        inteiro mais = tente l.numero(z, EXTRA_DIST[d])
+        inteiro dist = BASE_DIST[d] + mais
+        se (dist > tamanho_de(saida)) {
+            falhe "distância para antes do início"
+        }
+        para cada (inteiro i em 0..tam) {
+            saida.acrescente(saida[tamanho_de(saida) - dist])
+        }
+    }
+}
+
+funcao descomprima(const octeto z[], altere lista octeto saida): vazio falivel {
+    se (tamanho_de(z) < 6) {
+        falhe "dados incompletos"
+    }
+    se (z[0] % 16 != 8 || (z[0] * 256 + z[1]) % 31 != 0 || (z[1] / 32) % 2 != 0) {
+        falhe "cabeçalho zlib inválido"
+    }
+
+    estrutura Leitor l = {2, 1}
+    logico ultimo = falso
+    faca {
+        inteiro f = tente l.um_bit(z)
+        ultimo = f == 1
+        inteiro tipo = tente l.numero(z, 2)
+        se (tipo == 0) {
+            tente bloco_direto(z, l, saida)
+        } senao se (tipo == 1) {
+            tente bloco_fixo(z, l, saida)
+        } senao {
+            falhe "bloco não suportado (Huffman dinâmico)"
+        }
+    } enquanto (!ultimo)
+
+    l.alinhe()
+    inteiro positivo soma = 0
+    para cada (inteiro i em 0..4) {
+        inteiro b = tente l.numero(z, 8)
+        soma = soma * 256 + b
+    }
+    se (soma != adler32(saida)) {
+        falhe "Adler-32 não confere"
+    }
+}
+
+teste "adler32 de ABC" {
+    lista octeto d
+    adie libere(d)
+    d.acrescente(65)
+    d.acrescente(66)
+    d.acrescente(67)
+    confirme(adler32(d) == 26017991)
+}
+
+teste "comprimir e descomprimir" {
+    lista octeto d
+    adie libere(d)
+    para cada (inteiro i em 0..2000) {
+        d.acrescente(corte(i * 7))
+    }
+    lista octeto z
+    adie libere(z)
+    comprima(d, z)
+    lista octeto r
+    adie libere(r)
+    tente descomprima(z, r) senao (erro) {
+        escreva(erro, "\n")
+    }
+    confirme(tamanho_de(r) == 2000)
+    confirme(adler32(r) == adler32(d))
+}
+
+teste "dados estragados são recusados" {
+    lista octeto z
+    adie libere(z)
+    z.acrescente(0x78)
+    z.acrescente(0x01)
+    para cada (inteiro i em 0..8) {
+        z.acrescente(0xFF)
+    }
+    lista octeto r
+    adie libere(r)
+    logico recusado = falso
+    tente descomprima(z, r) senao (erro) {
+        recusado = verdadeiro
+    }
+    confirme(recusado)
+}
+
+// dados comprimidos pela zlib original com Huffman fixo
+const octeto REAL[] = {120, 1, 75, 76, 74, 78, 68, 69, 10, 249, 57, 137, 48, 12, 0, 173, 154, 10, 249}
+
+teste "lê dados da zlib original" {
+    lista octeto r
+    adie libere(r)
+    tente descomprima(REAL, r) senao (erro) {
+        escreva(erro, "\n")
+    }
+    confirme(tamanho_de(r) == 30)
+    confirme(adler32(r) == 2912553721)
+}
+
+funcao inicio() {
+    lista octeto d
+    adie libere(d)
+    para cada (inteiro i em 0..1000) {
+        d.acrescente(corte(i % 10))
+    }
+
+    lista octeto z
+    adie libere(z)
+    comprima(d, z)
+
+    lista octeto r
+    adie libere(r)
+    tente descomprima(z, r) senao (erro) {
+        escreva(erro, "\n")
+        retorne
+    }
+    escreva("original ", tamanho_de(d), ", comprimido ", tamanho_de(z), ", recuperado ", tamanho_de(r), "\n")
+}

@@ -23,6 +23,7 @@ enum class TipoDado {
     INTEIRO_LONGO,
     INTEIRO_CURTO,
     INTEIRO_POSITIVO,
+    OCTETO, // 8 bits sem sinal
     INTEIRO_GIGANTE,
     DUPLO_LONGO,
     TEMPO
@@ -69,7 +70,8 @@ data class DeclaracaoVariavel(
     val nome: String,
     val valorInicial: No?, // pode ser null (ex: "inteiro idade" sem valor, pra usar com ler())
     override val linha: Int,
-    val ehConstante: Boolean = false // true = declarada com 'const' (gera "const" no C; exige valor inicial)
+    val ehConstante: Boolean = false, // true = declarada com 'const' (gera "const" no C; exige valor inicial)
+    val ehConservada: Boolean = false // true = 'conserve': mantém o valor entre chamadas ("static" no C)
 ) : No()
 
 data class DeclaracaoFuncao(
@@ -78,7 +80,12 @@ data class DeclaracaoFuncao(
     val parametros: List<Parametro>,
     val corpo: List<No>?, // null = declaração externa, sem implementação (função já existe em lib incluída via 'inclua')
     val nomeReal: String? = null, // alias: 'funcao apelido(...): tipo = NomeReal' -> nome real chamado no C gerado
-    override val linha: Int
+    override val linha: Int,
+    val exige: List<No> = emptyList(), // condições que quem chama tem de provar
+    val garante: List<No> = emptyList(), // condições sobre 'resultado' que o corpo tem de provar
+    val oculta: Boolean = false, // 'oculte': só o próprio ficheiro a vê ("static" no C)
+    val falivel: Boolean = false, // pode 'falhe': quem chama tem de usar 'tente'
+    val teste: String? = null // nome do bloco 'teste "..."'
 ) : No()
 
 data class Parametro(
@@ -86,7 +93,22 @@ data class Parametro(
     val nome: String,
     val ehAlterar: Boolean, // true = passagem por referência (palavra "alterar")
     override val linha: Int,
-    val ehConstante: Boolean = false // true = parâmetro 'const' (não pode ser combinado com "alterar")
+    val ehConstante: Boolean = false, // true = parâmetro 'const' (não pode ser combinado com "alterar")
+    val ehLista: Boolean = false // 'altere lista T v': a função pode acrescentar à lista de quem a chama
+) : No()
+
+/** 'tipo Janela = SDL_Window': no C é sempre um ponteiro. Só em '.declare.port'. */
+data class DeclaracaoTipo(
+    val nome: String,
+    val nomeC: String,
+    override val linha: Int
+) : No()
+
+/** 'enumere Estado { ABERTO, PAGO }' */
+data class DeclaracaoEnum(
+    val nome: String,
+    val valores: List<String>,
+    override val linha: Int
 ) : No()
 
 data class DeclaracaoStruct(
@@ -108,7 +130,8 @@ data class CampoStruct(
 data class Numero(
     val valor: String, // guardado como texto, o transpilador decide o literal certo (10, 10.0, 10.0f)
     val tipo: TipoDado,
-    override val linha: Int
+    override val linha: Int,
+    val escrita: String? = null // como estava no código, quando não é decimal (0x...)
 ) : No()
 
 data class Texto(
@@ -136,31 +159,45 @@ data class OperacaoBinaria(
     val operador: String, // "+", "-", "*", "/", "%", "==", "!=", ">", "<", ">=", "<=", "&&", "||"
     val direita: No,
     override val linha: Int
-) : No()
+) : No() {
+    var divisorProvado = false // preenchido pelo validador: dispensa a verificação no C
+    var semEstouro = false // idem, para contas que podem estourar o inteiro
+    var semSinal = false // o lado esquerdo é 'octeto' ou 'inteiro positivo'
+}
 
 data class OperacaoUnaria(
     val operador: String, // "!", "-"
     val operando: No,
     override val linha: Int
-) : No()
+) : No() {
+    var semEstouro = false
+}
 
 data class Atribuicao(
     val alvo: No, // Identificador ou AcessoIndice ou AcessoCampo
     val operador: String, // "=", "+=", "-=", "*=", "/=", "%="
     val valor: No,
     override val linha: Int
-) : No()
+) : No() {
+    var semEstouro = false
+    var divisorProvado = false
+}
 
 data class IncrementoDecremento(
     val alvo: No,
     val operador: String, // "++", "--"
     override val linha: Int
-) : No()
+) : No() {
+    var semEstouro = false
+}
 
 data class ChamadaFuncao(
     val nome: String,
     val argumentos: List<No>,
-    override val linha: Int
+    override val linha: Int,
+    val tentada: Boolean = false, // escrita com 'tente'
+    val nomeErro: String? = null,
+    val senao: List<No>? = null // bloco do 'senao (erro)'; o Expansor tira-o daqui
 ) : No()
 
 data class AcessoIndice(

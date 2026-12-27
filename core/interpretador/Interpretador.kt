@@ -60,6 +60,7 @@ sealed class Valor {
 
 // Sinal interno usado para propagar 'retorne' através da recursão de execução de comandos
 private class SinalRetorno(val valor: Valor) : RuntimeException()
+private class SinalFalha(val mensagem: String) : RuntimeException()
 private object SinalDispensar : RuntimeException()
 private object SinalIgnorar : RuntimeException()
 
@@ -114,13 +115,28 @@ class Interpretador(
     private val saida = StringBuilder()
     private val funcoes = mutableMapOf<String, DeclaracaoFuncao>()
     private val structs = mutableMapOf<String, DeclaracaoStruct>()
+    private val valoresEnum = mutableMapOf<String, Long>()
+    private val conservadas = java.util.IdentityHashMap<DeclaracaoVariavel, Caixa>()
 
     private var passos = 0
+    private var ultimoErro: String? = null // o que o último 'tente' apanhou
+    private val tabelas = mutableMapOf<String, Caixa>() // constantes globais com valor
+    private val elementosDeLista = java.util.IdentityHashMap<MutableList<Valor>, Tipo>()
+
+    private fun novoAmbiente() = Ambiente().also { a -> tabelas.forEach { a.declararComCaixa(it.key, it.value) } }
 
     suspend fun executar(programa: Programa, modulos: List<Programa> = emptyList()): ResultadoExecucao {
         saida.clear()
         funcoes.clear()
         structs.clear()
+        valoresEnum.clear()
+        conservadas.clear()
+        tabelas.clear()
+        elementosDeLista.clear()
+        ultimoErro = null
+        for (decl in modulos.flatMap { it.declaracoesGlobais } + programa.declaracoesGlobais) {
+            if (decl is DeclaracaoEnum) decl.valores.forEachIndexed { i, v -> valoresEnum[v] = i.toLong() }
+        }
         passos = 0
         janelaAberta = false
         componentesNoQuadro = 0
@@ -146,13 +162,23 @@ class Interpretador(
             }
         }
 
-        val ambiente = Ambiente()
         val bloco = programa.inicio
         if (bloco == null) {
             // Módulo puro (sem 'inicio()') — nada para o Preview rodar.
             return ResultadoExecucao.Sucesso("")
         }
         return try {
+            for (decl in modulos.flatMap { it.declaracoesGlobais } + programa.declaracoesGlobais) {
+                if (decl is DeclaracaoVariavel && decl.valorInicial != null) {
+                    tabelas[decl.nome] = Caixa(completar(ajustarAoTipo(avaliar(decl.valorInicial, Ambiente()), decl.tipo), decl.tipo))
+                }
+            }
+            for (teste in programa.declaracoesGlobais.filterIsInstance<DeclaracaoFuncao>().filter { it.teste != null }) {
+                chamarFuncao(ChamadaFuncao(teste.nome, emptyList(), teste.linha), novoAmbiente())
+                saida.append("teste ${teste.teste}: ok\n")
+                aoImprimir?.invoke(saida.toString())
+            }
+            val ambiente = novoAmbiente()
             for (comando in bloco.comandos) {
                 executarComando(comando, ambiente)
             }
@@ -187,8 +213,21 @@ class Interpretador(
         contarPasso(comando.linha)
         when (comando) {
             is DeclaracaoVariavel -> {
+                val guardada = conservadas[comando]
+                if (guardada != null) {
+                    ambiente.declararComCaixa(comando.nome, guardada)
+                    return
+                }
                 val inicial = comando.valorInicial
-                val valor = if (inicial is LeiaCampo && inicial.alvo == null) {
+                val valor = if (inicial is ChamadaFuncao && inicial.nome == "@lista") {
+                    val itens = mutableListOf<Valor>()
+                    elementosDeLista[itens] = comando.tipo.copy(ehArray = false)
+                    Valor.Array(itens)
+                } else if (comando.tipo.ehArray && inicial is ChamadaFuncao && inicial.nome == "aloque") {
+                    val n = (avaliar(inicial.argumentos[0], ambiente) as Valor.Inteiro).v.toInt()
+                    if (n <= 0) throw ErroExecucao("'aloque' precisa de um tamanho maior que zero", comando.linha)
+                    Valor.Array(MutableList(n) { valorPadrao(comando.tipo.copy(ehArray = false)) })
+                } else if (inicial is LeiaCampo && inicial.alvo == null) {
                     // inteiro x = leia("id"): le o campo do HTML (biblioteca 'interface')
                     lerCampoNaDeclaracao(inicial, comando.tipo, ambiente)
                 } else if (inicial != null) {
@@ -198,12 +237,13 @@ class Interpretador(
                     if (comando.tipo.nomeStruct != null && !comando.tipo.ehArray && v is Valor.Array) {
                         converterParaStruct(comando.tipo.nomeStruct, v)
                     } else {
-                        ajustarAoTipo(v, comando.tipo)
+                        completar(ajustarAoTipo(v, comando.tipo), comando.tipo)
                     }
                 } else {
                     valorPadrao(comando.tipo)
                 }
                 ambiente.declarar(comando.nome, valor)
+                if (comando.ehConservada) conservadas[comando] = ambiente.caixaDe(comando.nome)!!
             }
             is ComandoImprimir -> {
                 for (arg in comando.argumentos) {
@@ -351,6 +391,22 @@ class Interpretador(
         }
     }
 
+    /** Como no C: o que o valor inicial não preenche num array fica a zeros. */
+    private fun completar(v: Valor, tipo: Tipo): Valor {
+        if (v !is Valor.Array || !(tipo.ehArray || tipo.ehArray2D)) return v
+        val elemento = if (tipo.ehArray2D)
+            tipo.copy(ehArray2D = false, ehArray = true, tamanhoFixo = tipo.tamanhoFixo2, tamanhoFixo2 = null)
+        else tipo.copy(ehArray = false, tamanhoFixo = null)
+        while (v.itens.size < (tipo.tamanhoFixo ?: 0)) v.itens.add(valorPadrao(elemento))
+        for (i in v.itens.indices) {
+            v.itens[i] = if (!elemento.ehArray && elemento.nomeStruct != null && v.itens[i] is Valor.Inteiro)
+                valorPadrao(elemento) else completar(v.itens[i], elemento)
+        }
+        return v
+    }
+
+    private fun inteiroDe(v: Valor) = (v as? Valor.Inteiro)?.v ?: 0L
+
     private fun valorPadrao(tipo: Tipo): Valor {
     if (tipo.ehArray) {
         val tamanho = tipo.tamanhoFixo ?: 0
@@ -448,6 +504,7 @@ class Interpretador(
             is Caractere -> Valor.Caractere(expressao.valor)
             is Logico -> Valor.Logico(expressao.valor)
             is Identificador -> when {
+                expressao.nome in valoresEnum -> Valor.Inteiro(valoresEnum.getValue(expressao.nome))
                 expressao.nome == "PI" -> Valor.Decimal(PI)
                 expressao.nome == "E" -> Valor.Decimal(E)
                 // Constantes de LibGraficos (TECLA_ESC etc.) so existem como Long no Kotlin
@@ -470,6 +527,7 @@ class Interpretador(
                 val v = avaliar(expressao.operando, ambiente)
                 when (expressao.operador) {
                     "!" -> Valor.Logico(!verdadeiro(v))
+                    "~" -> Valor.Inteiro((v as Valor.Inteiro).v.inv())
                     "-" -> when (v) {
                         is Valor.Inteiro -> Valor.Inteiro(-v.v)
                         is Valor.Decimal -> Valor.Decimal(-v.v)
@@ -540,7 +598,7 @@ class Interpretador(
             TipoDado.REAL, TipoDado.DUPLO, TipoDado.DUPLO_LONGO ->
                 if (v is Valor.Inteiro) Valor.Decimal(v.v.toDouble()) else v
             TipoDado.INTEIRO, TipoDado.INTEIRO_LONGO, TipoDado.INTEIRO_CURTO,
-            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE ->
+            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE, TipoDado.OCTETO ->
                 if (v is Valor.Decimal) Valor.Inteiro(v.v.toLong()) else v
             else -> v
         }
@@ -571,6 +629,11 @@ class Interpretador(
                     if (dir.v == 0L) throw ErroExecucao("divisão por zero", linha)
                     Valor.Inteiro(esq.v / dir.v)
                 }
+                "&" -> Valor.Inteiro(esq.v and dir.v)
+                "|" -> Valor.Inteiro(esq.v or dir.v)
+                "^" -> Valor.Inteiro(esq.v xor dir.v)
+                "<<" -> Valor.Inteiro(esq.v shl dir.v.toInt())
+                ">>" -> Valor.Inteiro(esq.v shr dir.v.toInt())
                 "%" -> {
                     if (dir.v == 0L) throw ErroExecucao("divisão por zero (resto)", linha)
                     Valor.Inteiro(esq.v % dir.v)
@@ -644,7 +707,7 @@ class Interpretador(
             chamada.linha
         )
 
-        val ambienteFuncao = Ambiente()
+        val ambienteFuncao = novoAmbiente()
         // Guarda pares (nome do parâmetro, expressão de origem) para os casos
         // 'altere' em que a origem é campo/índice (não uma caixa compartilhável
         // diretamente) — escreve de volta manualmente ao final da chamada.
@@ -684,9 +747,14 @@ class Interpretador(
             for (comando in corpoFuncao) {
                 executarComando(comando, ambienteFuncao)
             }
+            if (chamada.tentada) ultimoErro = null
             Valor.Vazio
         } catch (sinal: SinalRetorno) {
+            if (chamada.tentada) ultimoErro = null
             ajustarAoTipo(sinal.valor, funcao.tipoRetorno)
+        } catch (falha: SinalFalha) {
+            ultimoErro = falha.mensagem
+            valorPadrao(funcao.tipoRetorno)
         }
 
         // Propaga de volta o valor final dos parâmetros 'altere' que vieram
@@ -728,6 +796,24 @@ class Interpretador(
         }
 
         return when (chamada.nome) {
+            "@falhe" -> throw SinalFalha(formatarValor(arg(0)))
+            "@falhou" -> Valor.Logico(ultimoErro != null)
+            "@erro" -> Valor.Texto(ultimoErro ?: "")
+            "@reprovado" -> throw ErroExecucao("teste ${formatarValor(arg(0))}: falhou na linha ${chamada.linha}", chamada.linha)
+            "@crescer" -> {
+                val itens = (arg(0) as Valor.Array).itens
+                itens.add(valorPadrao(elementosDeLista[itens] ?: Tipo(TipoDado.INTEIRO)))
+                Valor.Vazio
+            }
+            "@ultimo" -> Valor.Inteiro((arg(0) as Valor.Array).itens.size - 1L)
+            "@fatia" -> {
+                val itens = (arg(0) as Valor.Array).itens
+                val de = inteiroDe(arg(1))
+                val ate = inteiroDe(arg(2))
+                if (de < 0 || ate < de || ate > itens.size)
+                    throw ErroExecucao("a fatia $de..$ate não cabe no array (tamanho ${itens.size})", chamada.linha)
+                Valor.Array(itens.subList(de.toInt(), ate.toInt()))
+            }
             "copie", "junte" -> {
                 val destino = chamada.argumentos.firstOrNull()
                     ?: throw ErroExecucao("Falta indicar o texto a alterar.", chamada.linha)
@@ -757,6 +843,40 @@ class Interpretador(
             "hipotenusa" -> Valor.Decimal(hypot(argD(0), argD(1)))
             "resto" -> Valor.Decimal(argD(0).rem(argD(1)))
 
+            "libere" -> Valor.Vazio
+            "tamanho_do_ficheiro" -> if (chamada.nome in funcoes) null else {
+                val f = java.io.File(formatarValor(arg(0)))
+                Valor.Inteiro(if (f.isFile && f.length() <= Int.MAX_VALUE) f.length() else -1L)
+            }
+            "leia_ficheiro" -> if (chamada.nome in funcoes) null else {
+                val f = java.io.File(formatarValor(arg(0)))
+                val dados = arg(1) as Valor.Array
+                val lidos = runCatching { f.inputStream().use { val b = ByteArray(dados.itens.size)
+                    var n = 0
+                    while (n < b.size) { val r = it.read(b, n, b.size - n); if (r < 0) break; n += r }
+                    b.copyOf(n) } }.getOrNull()
+                lidos?.forEachIndexed { i, b -> dados.itens[i] = Valor.Inteiro((b.toInt() and 0xFF).toLong()) }
+                Valor.Inteiro(lidos?.size?.toLong() ?: -1L)
+            }
+            "grave_ficheiro" -> if (chamada.nome in funcoes) null else {
+                val f = java.io.File(formatarValor(arg(0)))
+                val dados = arg(1) as Valor.Array
+                val n = inteiroDe(arg(2)).toInt()
+                if (n < 0 || n > dados.itens.size) throw ErroExecucao("não há $n octetos para gravar", chamada.linha)
+                Valor.Logico(runCatching { f.writeBytes(ByteArray(n) { inteiroDe(dados.itens[it]).toByte() }) }.isSuccess)
+            }
+            "corte" -> if (chamada.nome in funcoes) null else Valor.Inteiro(inteiroDe(arg(0)) and 0xFF)
+            "octeto_de" -> if (chamada.nome in funcoes) null else Valor.Inteiro(inteiroDe(arg(0)).also {
+                if (it !in 0..255) throw ErroExecucao("o valor não cabe num octeto", chamada.linha)
+            })
+            "some_em_volta", "subtraia_em_volta", "multiplique_em_volta" -> if (chamada.nome in funcoes) null else {
+                val a = inteiroDe(arg(0))
+                val b = inteiroDe(arg(1))
+                val r = when (chamada.nome) { "some_em_volta" -> a + b; "subtraia_em_volta" -> a - b; else -> a * b }
+                Valor.Inteiro(r and 0xFFFFFFFFL)
+            }
+            "tamanho_de" -> if (chamada.nome in funcoes) null else
+                Valor.Inteiro(((arg(0) as? Valor.Array)?.itens?.size ?: 0).toLong())
             "tamanho" -> Valor.Inteiro(((arg(0) as? Valor.Texto)?.v?.length ?: 0).toLong())
             "compare" -> {
                 val a = (arg(0) as? Valor.Texto)?.v ?: ""
@@ -1076,7 +1196,7 @@ class Interpretador(
         val limpo = texto.trim()
         return when (base) {
             TipoDado.INTEIRO, TipoDado.INTEIRO_LONGO, TipoDado.INTEIRO_CURTO,
-            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE -> limpo.toLongOrNull()?.let { Valor.Inteiro(it) }
+            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE, TipoDado.OCTETO -> limpo.toLongOrNull()?.let { Valor.Inteiro(it) }
             TipoDado.REAL, TipoDado.DUPLO, TipoDado.DUPLO_LONGO ->
                 limpo.replace(',', '.').toDoubleOrNull()?.let { Valor.Decimal(it) }
             TipoDado.CARACTERE -> if (limpo.length == 1) Valor.Caractere(limpo[0]) else null

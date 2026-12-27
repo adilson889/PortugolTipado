@@ -135,8 +135,31 @@ class Validador(
 
     /** Valida o programa inteiro e devolve TODOS os erros, por ordem de linha. */
     fun validarTodos(programa: Programa, modulos: List<Programa> = emptyList()): List<ErroTypeC> {
+        @Suppress("NAME_SHADOWING")
+        val modulos = modulos.map { m ->
+            m.copy(declaracoesGlobais = m.declaracoesGlobais.filterNot { it is DeclaracaoFuncao && it.oculta })
+        }
         erros.clear()
+        val globais = modulos.flatMap { it.declaracoesGlobais } + programa.declaracoesGlobais
+        if (globais.any { it is DeclaracaoEnum }) {
+            val enums = ChecagemEnums(fonte, globais)
+            registrandoErros { enums.validar(programa) }
+            if (erros.isNotEmpty()) return erros.toList()
+            return validarBase(enums.baixar(programa), modulos.map { enums.baixar(it) } + enums.constantes())
+        }
+        return validarBase(programa, modulos)
+    }
+
+    private fun validarBase(programa: Programa, modulos: List<Programa>): List<ErroTypeC> {
         validarPrograma(programa, modulos)
+        if (erros.isEmpty()) registrandoErros { ChecagemFalhas(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemOpacos(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemMemoria(fonte).validar(programa) }
+        if (erros.isEmpty()) registrandoErros { ChecagemValores(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemArrays(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemContratos(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemOrdem(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemTextos(fonte).validar(programa, modulos) }
         return erros.sortedBy { it.linha }
     }
 
@@ -179,6 +202,24 @@ class Validador(
                 }
             }
         }
+
+        val externas = modulos.flatMap { it.declaracoesGlobais } + programa.declaracoesGlobais
+        if (!nomeArquivo.endsWith(".declare.port")) {
+            for (decl in programa.declaracoesGlobais) {
+                if (decl is DeclaracaoTipo || (decl is DeclaracaoVariavel && decl.valorInicial == null)) {
+                    registrandoErros {
+                        throw ErroValidacao("'tipo' e constantes externas só num ficheiro '.declare.port'", decl.linha, fonte)
+                    }
+                }
+            }
+        }
+        funcoesDeclaradas.add("tamanho_de")
+        funcoesDeclaradas.addAll(listOf("@fatia", "@falhe", "@falhou", "@erro", "@lista", "@crescer", "@ultimo", "@reprovado"))
+        funcoesDeclaradas.addAll(listOf("octeto_de", "corte", "some_em_volta", "subtraia_em_volta", "multiplique_em_volta"))
+        funcoesDeclaradas.addAll(listOf("tamanho_do_ficheiro", "leia_ficheiro", "grave_ficheiro"))
+        entrarEscopo()
+        externas.filterIsInstance<DeclaracaoVariavel>().forEach { declararVariavel(it.nome, it.tipo, true) }
+        if (externas.any { it is DeclaracaoTipo }) funcoesDeclaradas.add("existe")
 
         // Funções e structs dos módulos incluídos via 'inclua "arquivo"' ficam visíveis
         // neste arquivo. Só os nomes/assinaturas são registados: o corpo de cada módulo
@@ -646,7 +687,7 @@ class Validador(
             TipoDado.TEXTO -> tipoValor != TipoDado.TEXTO
             TipoDado.CARACTERE -> tipoValor != TipoDado.CARACTERE
             TipoDado.INTEIRO, TipoDado.INTEIRO_LONGO, TipoDado.INTEIRO_CURTO,
-            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE, TipoDado.LOGICO ->
+            TipoDado.INTEIRO_POSITIVO, TipoDado.INTEIRO_GIGANTE, TipoDado.LOGICO, TipoDado.OCTETO ->
             tipoValor == TipoDado.TEXTO || tipoValor == TipoDado.CARACTERE
             TipoDado.REAL, TipoDado.DUPLO, TipoDado.DUPLO_LONGO ->
             tipoValor == TipoDado.TEXTO || tipoValor == TipoDado.CARACTERE

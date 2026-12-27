@@ -91,6 +91,25 @@ class Transpilador(
 
     // Nome de campo de struct -> tipo, por nome de struct (para futuro suporte completo)
     private val structs = mutableMapOf<String, DeclaracaoStruct>()
+    private val opacos = mutableMapOf<String, String>()
+    private val enums = mutableMapOf<String, DeclaracaoEnum>()
+    private val funcoesComCorpo = mutableSetOf<String>()
+    private var parametrosArray = setOf<String>() // o tamanho de cada um chega em '<nome>_tamanho'
+    private var listasRecebidas = setOf<String>() // chegam por ponteiro: no C usam-se como '(*nome)'
+
+    private fun nomeLista(v: String) = if (v in listasRecebidas) "(*$v)" else v
+    private fun tamanhoLista(v: String, campo: String = "tamanho") =
+        if (v in listasRecebidas) "(*${v}_$campo)" else "${v}_$campo"
+
+    private fun recebeTamanho(p: Parametro) = p.tipo.ehArray && !p.tipo.ehArray2D
+
+    private fun tamanhoDe(array: No): String {
+        if (array is Identificador && array.nome in parametrosArray && tiposVariaveis[array.nome]?.tamanhoFixo == null)
+            return tamanhoLista(array.nome)
+        val tamanho = inferirTipo(array).tamanhoFixo?.toString() ?: inferirTamanhoArray(array)
+        if (tamanho.startsWith("0 /*")) throw ErroTranspilacao("Linha ${array.linha}: não sei o tamanho deste array.")
+        return tamanho
+    }
 
     // 'escolha' sobre texto vira if/else if com strcmp (switch do C não aceita string):
     // marca que o .c precisa de <string.h> e numera a variável temporária de cada escolha
@@ -179,9 +198,23 @@ class Transpilador(
         tiposVariaveis.clear()
         assinaturasFuncoes.clear()
         structs.clear()
+        opacos.clear()
+        enums.clear()
+        funcoesComCorpo.clear()
+        parametrosArray = emptySet()
         aliasesExternos.clear()
         usouStrcmp = false
         usaVerificacaoIndice = false
+        usaVerificacaoDivisor = false
+        contas.clear()
+        usaAlocar = false
+        usaOcteto = false
+        usaFatia = false
+        usaLista = false
+        alterarAtual = emptySet()
+        falivelAtual = false
+        tentativas = 0
+        ficheirosUsados.clear()
         cabecalhosAutomaticos.clear()
         contadorEscolhaTexto = 0
         memoria.reiniciar()
@@ -192,10 +225,14 @@ class Transpilador(
             when (decl) {
                 is DeclaracaoFuncao -> {
                     assinaturasFuncoes[decl.nome] = decl.parametros
+                    if (decl.corpo != null) funcoesComCorpo.add(decl.nome)
                     retornosFuncoes[decl.nome] = decl.tipoRetorno
                     if (decl.nomeReal != null) aliasesExternos[decl.nome] = decl.nomeReal
                 }
                 is DeclaracaoStruct -> structs[decl.nome] = decl
+                is DeclaracaoTipo -> opacos[decl.nome] = decl.nomeC
+                is DeclaracaoEnum -> enums[decl.nome] = decl
+                is DeclaracaoVariavel -> tiposVariaveis[decl.nome] = decl.tipo
                 else -> {}
             }
         }
@@ -215,6 +252,9 @@ class Transpilador(
         for (linha in includesH) sbH.append(linha).append("\n")
         if (includesH.isNotEmpty()) sbH.append("\n")
 
+        for (decl in enums.values) sbH.append(transpilarEnum(decl)).append("\n")
+        for (decl in programa.declaracoesGlobais) sbH.append(tabela(decl))
+
         for (decl in programa.declaracoesGlobais) {
             if (decl is DeclaracaoStruct) {
                 sbH.append(transpilarStruct(decl))
@@ -226,7 +266,7 @@ class Transpilador(
         // Declarações externas (corpo == null) não geram protótipo aqui — a função
         // já existe na lib trazida por 'inclua', cujo próprio header já a declara.
         for (decl in programa.declaracoesGlobais) {
-            if (decl is DeclaracaoFuncao && decl.corpo != null) {
+            if (decl is DeclaracaoFuncao && decl.corpo != null && !decl.oculta) {
                 sbH.append(prototipo(decl)).append("\n")
             }
         }
@@ -250,7 +290,17 @@ class Transpilador(
             nomesBufferTexto.clear()
             textosComEscrita = detectarTextosComEscrita(programa.inicio.comandos)
             dentroDoInicio = true
-            corpoC.append("int main() {\n")
+            corpoC.append("int main(void) {\n")
+            val testes = programa.declaracoesGlobais.filterIsInstance<DeclaracaoFuncao>().filter { it.teste != null }
+            if (testes.isNotEmpty()) {
+                cabecalhosAutomaticos.add("stdio")
+                corpoC.append("#ifndef SEM_TESTES\n")
+                for (teste in testes) {
+                    val nome = transpilarExpressao(Texto(teste.teste!!, teste.linha), alterarAtual)
+                    corpoC.append("    ${teste.nome}();\n    printf(\"teste %s: ok\\n\", $nome);\n")
+                }
+                corpoC.append("#endif\n")
+            }
             for (comando in programa.inicio.comandos) {
                 corpoC.append(transpilarComando(comando, nivel = 1))
             }
@@ -279,7 +329,9 @@ class Transpilador(
             if (linhaInclude !in includesH && linhaInclude !in extras) extras.add(linhaInclude)
         }
         // Funcoes auxiliares de leia() (so as usadas); vazio se o programa nao le nada
-        val auxiliares = memoria.gerarAuxiliares() + if (usaVerificacaoIndice) AUX_INDICE else ""
+        val auxiliares = memoria.gerarAuxiliares() + (if (usaVerificacaoIndice) AUX_INDICE else "") +
+            (if (usaVerificacaoDivisor) AUX_DIVISOR else "") + contas.values.joinToString("") + (if (usaAlocar) AUX_ALOCAR else "") + (if (usaOcteto) AUX_OCTETO else "") + (if (usaFatia) AUX_FATIA else "") + (if (usaLista) AUX_LISTA else "") +
+                ficheirosUsados.joinToString("") { AUX_FICHEIROS.getValue(it) }
 
         val sbC = StringBuilder()
         if (usaHeaderProprio) {
@@ -287,11 +339,17 @@ class Transpilador(
             for (linha in extras) sbC.append(linha).append("\n")
             sbC.append("\n")
             sbC.append(auxiliares)
+            val ocultas = programa.declaracoesGlobais.filter { it is DeclaracaoFuncao && it.corpo != null && it.oculta }
+            for (decl in ocultas) sbC.append(prototipo(decl as DeclaracaoFuncao)).append("\n")
+            if (ocultas.isNotEmpty()) sbC.append("\n")
         } else {
             for (linha in includesH) sbC.append(linha).append("\n")
             for (linha in extras) sbC.append(linha).append("\n")
             if (includesH.isNotEmpty() || extras.isNotEmpty()) sbC.append("\n")
             sbC.append(auxiliares)
+
+            for (decl in enums.values) sbC.append(transpilarEnum(decl)).append("\n")
+            for (decl in programa.declaracoesGlobais) sbC.append(tabela(decl))
 
             for (decl in programa.declaracoesGlobais) {
                 if (decl is DeclaracaoStruct) {
@@ -320,13 +378,32 @@ class Transpilador(
         return ResultadoTranspilacao(sbC.toString(), sbH.toString(), nomeGuarda, requisitos)
     }
 
+    private fun tabela(decl: No): String {
+        if (decl !is DeclaracaoVariavel) return ""
+        val valor = decl.valorInicial ?: return ""
+        val tipoC = tipoParaC(decl.tipo)
+        return if (valor is ArrayLiteral) "static const $tipoC ${decl.nome}[${decl.tipo.tamanhoFixo}] = {" +
+            valor.valores.joinToString(", ") { transpilarExpressao(it, alterarAtual) } + "};\n\n"
+        else "static const $tipoC ${decl.nome} = ${transpilarExpressao(valor, alterarAtual)};\n\n"
+    }
+
     /** Protótipo C de uma função (sem nomes de parâmetro), usado no .h e no .c inline. */
     private fun prototipo(decl: DeclaracaoFuncao): String {
         val params = decl.parametros.joinToString(", ") { p ->
             val tipoC = (if (p.ehConstante) "const " else "") + tipoParaC(p.tipo)
-            if (p.ehAlterar) "$tipoC*" else tipoC
+            when {
+                p.ehLista -> "$tipoC**, int*, int*"
+                p.ehAlterar -> "$tipoC*"
+                recebeTamanho(p) && decl.corpo != null -> "$tipoC[], int"
+                else -> tipoC
+            }
         }
-        return "${tipoParaC(decl.tipoRetorno)} ${decl.nome}($params);"
+        if (decl.falivel) {
+            val saida = if (decl.tipoRetorno.base == TipoDado.VAZIO) null else "${tipoParaC(decl.tipoRetorno)} *"
+            val todos = listOfNotNull(params.ifEmpty { null }, saida).joinToString(", ")
+            return (if (decl.oculta) "static " else "") + "const char *${decl.nome}($todos);"
+        }
+        return (if (decl.oculta) "static " else "") + "${tipoParaC(decl.tipoRetorno)} ${decl.nome}($params);"
     }
 
     /** 'inclua "nome.declare"': ficheiro de declarações (só descreve uma biblioteca C), sem .h gerado. */
@@ -362,6 +439,8 @@ class Transpilador(
     // -------------------------------------------------------------
 
     private fun tipoParaC(tipo: Tipo): String {
+        enums[tipo.nomeStruct]?.let { return it.nome }
+        opacos[tipo.nomeStruct]?.let { return "$it*" }
         if (tipo.nomeStruct != null) {
             return "struct ${tipo.nomeStruct}"
         }
@@ -376,6 +455,7 @@ class Transpilador(
             TipoDado.INTEIRO_LONGO -> "long"
             TipoDado.INTEIRO_CURTO -> "short"
             TipoDado.INTEIRO_POSITIVO -> "unsigned int"
+            TipoDado.OCTETO -> { cabecalhosAutomaticos.add("stdint"); "uint8_t" }
             TipoDado.INTEIRO_GIGANTE -> "long long"
             TipoDado.DUPLO_LONGO -> "long double"
             TipoDado.TEMPO -> "time_t"
@@ -384,7 +464,7 @@ class Transpilador(
     }
 
     private fun especificadorFormato(tipo: Tipo): String = when (tipo.base) {
-        TipoDado.INTEIRO, TipoDado.LOGICO -> "%d"
+        TipoDado.INTEIRO, TipoDado.LOGICO, TipoDado.OCTETO -> "%d"
         TipoDado.REAL -> "%f"
         TipoDado.DUPLO -> "%lf"
         TipoDado.TEXTO -> "%s"
@@ -400,7 +480,10 @@ class Transpilador(
 
     private fun inferirTipo(expressao: No): Tipo = when (expressao) {
         is Numero -> when (expressao.tipo) {
-            TipoDado.INTEIRO -> Tipo(TipoDado.INTEIRO)
+            TipoDado.INTEIRO -> Tipo(
+                if (expressao.escrita != null && expressao.valor.toLong() > Int.MAX_VALUE) TipoDado.INTEIRO_POSITIVO
+                else TipoDado.INTEIRO
+            )
             else -> Tipo(TipoDado.DUPLO)
         }
         is Texto -> Tipo(TipoDado.TEXTO)
@@ -427,6 +510,7 @@ class Transpilador(
         }
         is ChamadaFuncao -> {
             retornosFuncoes[expressao.nome]
+            ?: tiposEmbutidos[expressao.nome]?.let { Tipo(it) }
             ?: retornosFuncoesBiblioteca[expressao.nome]
             ?: LibGraficos.funcoes[expressao.nome]?.let { Tipo(it.retorno) }
             ?: Tipo(TipoDado.INTEIRO)
@@ -455,6 +539,9 @@ class Transpilador(
     // Structs
     // -------------------------------------------------------------
 
+    private fun transpilarEnum(e: DeclaracaoEnum) =
+        "typedef enum {\n" + e.valores.joinToString(",\n") { "    $it" } + "\n} ${e.nome};\n"
+
     private fun transpilarStruct(struct: DeclaracaoStruct): String {
         val sb = StringBuilder()
         sb.append("struct ${struct.nome} {\n")
@@ -481,14 +568,40 @@ class Transpilador(
         val params = funcao.parametros.joinToString(", ") { p ->
             tiposVariaveis[p.nome] = p.tipo
             val tipoC = (if (p.ehConstante) "const " else "") + tipoParaC(p.tipo)
-            if (p.ehAlterar) "$tipoC *${p.nome}" else "$tipoC ${p.nome}"
+            when {
+                p.ehLista -> "$tipoC **${p.nome}, int *${p.nome}_tamanho, int *${p.nome}_capacidade"
+                p.ehAlterar -> "$tipoC *${p.nome}"
+                recebeTamanho(p) -> "$tipoC ${p.nome}[], int ${p.nome}_tamanho"
+                else -> "$tipoC ${p.nome}"
+            }
         }
-        sb.append("${tipoParaC(funcao.tipoRetorno)} ${funcao.nome}($params) {\n")
+        parametrosArray = funcao.parametros.filter { recebeTamanho(it) }.map { it.nome }.toSet()
+        alterarAtual = funcao.parametros.filter { it.ehAlterar && !it.ehLista }.map { it.nome }.toSet()
+        listasRecebidas = funcao.parametros.filter { it.ehLista }.map { it.nome }.toSet()
+        val oculta = if (funcao.oculta) "static " else ""
+        falivelAtual = funcao.falivel
+        val semValor = funcao.tipoRetorno.base == TipoDado.VAZIO
+        if (funcao.falivel) {
+            cabecalhosAutomaticos.add("stddef")
+            val saida = if (semValor) null else "${tipoParaC(funcao.tipoRetorno)} *tc_valor"
+            sb.append("${oculta}const char *${funcao.nome}(${listOfNotNull(params.ifEmpty { null }, saida).joinToString(", ")}) {\n")
+        } else sb.append("$oculta${tipoParaC(funcao.tipoRetorno)} ${funcao.nome}($params) {\n")
 
         for (comando in funcao.corpo.orEmpty()) {
-            sb.append(transpilarComando(comando, nivel = 1, parametrosAlterar = funcao.parametros.filter { it.ehAlterar }.map { it.nome }.toSet()))
+            sb.append(transpilarComando(comando, nivel = 1, parametrosAlterar = funcao.parametros.filter { it.ehAlterar && !it.ehLista }.map { it.nome }.toSet()))
+        }
+        if (funcao.falivel && semValor && funcao.corpo.orEmpty().lastOrNull() !is ComandoRetorna) sb.append("    return NULL;\n")
+        falivelAtual = false
+        // um 'escolha' que cobre a enumeração toda não deixa o C ver que a função sai sempre
+        val ultimo = funcao.corpo.orEmpty().lastOrNull()
+        if (!semValor && ultimo is ComandoEscolher && ultimo.padrao == null) {
+            cabecalhosAutomaticos.add("stdlib")
+            sb.append("    abort();\n")
         }
         sb.append("}\n")
+        parametrosArray = emptySet()
+        listasRecebidas = emptySet()
+        alterarAtual = emptySet()
         return sb.toString()
     }
 
@@ -525,6 +638,13 @@ class Transpilador(
             is ComandoLer -> transpilarLer(comando, nivel)
             is ComandoRetorna -> {
                 if (dentroDoInicio) transpilarRetornoDoInicio(comando, ind)
+                else if (falivelAtual) {
+                    val valor = comando.valor
+                    if (valor is ChamadaFuncao && valor.nome == "@falhe")
+                        "$ind" + "return ${transpilarExpressao(valor.argumentos[0], parametrosAlterar)};\n"
+                    else (if (valor != null) "$ind*tc_valor = ${transpilarExpressao(valor, parametrosAlterar)};\n" else "") +
+                        "$ind" + "return NULL;\n"
+                }
                 else if (comando.valor != null) "$ind" + "return ${transpilarExpressao(comando.valor, parametrosAlterar)};\n"
                 else "$ind" + "return;\n"
             }
@@ -539,7 +659,11 @@ class Transpilador(
             is ComandoEscolher -> transpilarEscolher(comando, nivel, parametrosAlterar)
             is Atribuicao -> "$ind" + transpilarAtribuicao(comando, parametrosAlterar) + ";\n"
             is IncrementoDecremento -> "$ind" + transpilarIncrementoDecremento(comando, parametrosAlterar) + ";\n"
-            is ExpressaoComando -> "$ind" + "${transpilarExpressao(comando.expressao, parametrosAlterar)};\n"
+            is ExpressaoComando -> {
+                val tentada = (comando.expressao as? ChamadaFuncao)?.tentada == true
+                val prefixo = if (tentada) "const char *tc_erro${++tentativas} = " else ""
+                "$ind$prefixo${transpilarExpressao(comando.expressao, parametrosAlterar)};\n"
+            }
             else -> "$ind// TODO: comando não suportado ainda ($comando)\n"
         }
     }
@@ -552,13 +676,24 @@ class Transpilador(
                 decl.tipo.copy(tamanhoFixo = literal.valores.size)
             else decl.tipo
         val ind = indentacao(nivel)
+        val inicial = decl.valorInicial as? ChamadaFuncao
+        if (inicial?.nome == "@erro") {
+            return "${ind}const char *${decl.nome} = tc_erro$tentativas;\n$ind(void) ${decl.nome};\n"
+        }
+        if (inicial?.tentada == true) {
+            destinoTentativa = decl.nome
+            val codigo = transpilarExpressao(inicial, alterarAtual)
+            destinoTentativa = null
+            cabecalhosAutomaticos.add("stddef")
+            return "$ind${tipoParaC(decl.tipo)} ${decl.nome} = 0;\n${ind}const char *tc_erro${++tentativas} = $codigo;\n"
+        }
         // Em C, 'const' exige valor no mesmo lugar da declaracao (senao nem compila).
         // O PortugolTipado segue a regra do C, nao a do Portugol: aqui e erro de transpilacao,
         // reportado em portugues, em vez de deixar o gcc falhar sem contexto depois.
         if (decl.ehConstante && decl.valorInicial == null) {
             throw ErroTranspilacao("'const' precisa de um valor inicial: const ${tipoParaC(decl.tipo)} ${decl.nome} = ...")
         }
-        val prefixoConst = if (decl.ehConstante) "const " else ""
+        val prefixoConst = if (decl.ehConservada) "static " else if (decl.ehConstante) "const " else ""
         val tipoC = prefixoConst + tipoParaC(decl.tipo)
 
         // Array 2D (matriz), ex: "inteiro[][] matriz = {{1,2},{3,4}}" ou "matriz[2][2]". Ver Array2D.kt
@@ -568,8 +703,28 @@ class Transpilador(
                 nomeVar = decl.nome,
                 tipo = decl.tipo,
                 valorInicial = decl.valorInicial
-            ) { linhaArray -> linhaArray.valores.joinToString(", ") { transpilarExpressao(it, emptySet()) } }
+            ) { linhaArray -> linhaArray.valores.joinToString(", ") { transpilarExpressao(it, alterarAtual) } }
             return "$ind$corpo"
+        }
+
+        val pedido = decl.valorInicial as? ChamadaFuncao
+        if (pedido?.nome == "@lista") {
+            val elemento = tipoParaC(decl.tipo)
+            parametrosArray = parametrosArray + decl.nome
+            usaLista = true
+            cabecalhosAutomaticos.addAll(listOf("stdio", "stdlib", "string", "limits"))
+            return "${ind}int ${decl.nome}_tamanho = 0;\n${ind}int ${decl.nome}_capacidade = 0;\n" +
+                "$ind$elemento *${decl.nome} = NULL;\n"
+        }
+        if (decl.tipo.ehArray && pedido?.nome == "aloque" && pedido.argumentos.size == 1) {
+            val quantos = transpilarExpressao(pedido.argumentos[0], alterarAtual)
+            val elemento = tipoParaC(decl.tipo)
+            parametrosArray = parametrosArray + decl.nome
+            usaAlocar = true
+            cabecalhosAutomaticos.add("stdio")
+            cabecalhosAutomaticos.add("stdlib")
+            return "${ind}int ${decl.nome}_tamanho = $quantos;\n" +
+                "$ind$elemento *${decl.nome} = tc_alocar(${decl.nome}_tamanho, sizeof($elemento), ${decl.linha});\n"
         }
 
         if (decl.tipo.ehArray) {
@@ -577,7 +732,7 @@ class Transpilador(
                 return "$ind$tipoC ${decl.nome}[${decl.tipo.tamanhoFixo}];\n"
             }
             val valores = (decl.valorInicial as? ArrayLiteral)?.valores?.joinToString(", ") {
-                transpilarExpressao(it, emptySet())
+                transpilarExpressao(it, alterarAtual)
             } ?: ""
             val colchete = decl.tipo.tamanhoFixo?.toString() ?: ""
             return "$ind$tipoC ${decl.nome}[$colchete] = {$valores};\n"
@@ -594,7 +749,7 @@ class Transpilador(
             decl.valorInicial != null && decl.nome in textosComEscrita
         if (inicializadoParaEscrever) {
             nomesBufferTexto.add(decl.nome)
-            val origem = transpilarExpressao(decl.valorInicial!!, emptySet())
+            val origem = transpilarExpressao(decl.valorInicial, alterarAtual)
             return "$ind${memoria.declararBufferTexto(decl.nome)}\n" +
                 "$ind${memoria.copiar(decl.nome, origem)};\n"
         }
@@ -607,13 +762,13 @@ class Transpilador(
         val valorInicialStruct = decl.valorInicial
         if (decl.tipo.nomeStruct != null && valorInicialStruct is ArrayLiteral) {
             val valores = valorInicialStruct.valores.joinToString(", ") {
-                transpilarExpressao(it, emptySet())
+                transpilarExpressao(it, alterarAtual)
             }
             return "$ind$tipoC ${decl.nome} = {$valores};\n"
         }
 
         return if (decl.valorInicial != null) {
-            "$ind$tipoC ${decl.nome} = ${transpilarExpressao(decl.valorInicial, emptySet())};\n"
+            "$ind$tipoC ${decl.nome} = ${transpilarExpressao(decl.valorInicial, alterarAtual)};\n"
         } else {
             "$ind$tipoC ${decl.nome};\n"
         }
@@ -629,11 +784,11 @@ class Transpilador(
                 formatoSb.append(arg.valor.replace("%", "%%"))
             } else if (arg is ChamadaFuncao && arg.nome == "tamanho") {
                 formatoSb.append("%zu")
-                valoresParaImprimir.add(transpilarExpressao(arg, emptySet()))
+                valoresParaImprimir.add(transpilarExpressao(arg, alterarAtual))
             } else {
                 val tipo = inferirTipo(arg)
                 formatoSb.append(especificadorFormato(tipo))
-                valoresParaImprimir.add(transpilarExpressao(arg, emptySet()))
+                valoresParaImprimir.add(transpilarExpressao(arg, alterarAtual))
             }
         }
 
@@ -649,7 +804,7 @@ class Transpilador(
      */
     private fun transpilarRetornoDoInicio(comando: ComandoRetorna, ind: String): String {
         val valor = comando.valor ?: return "$ind" + "return 0;\n"
-        val expr = transpilarExpressao(valor, emptySet())
+        val expr = transpilarExpressao(valor, alterarAtual)
         val base = inferirTipo(valor).base
         val ehFlutuante = base == TipoDado.REAL || base == TipoDado.DUPLO || base == TipoDado.DUPLO_LONGO
         return if (ehFlutuante) "$ind" + "return (int)($expr);\n" else "$ind" + "return $expr;\n"
@@ -659,7 +814,7 @@ class Transpilador(
         val ind = indentacao(nivel)
         val tipo = inferirTipo(cmd.alvo)
         val formato = especificadorFormato(tipo)
-        val nomeVar = transpilarExpressao(cmd.alvo, emptySet())
+        val nomeVar = transpilarExpressao(cmd.alvo, alterarAtual)
 
         if (tipo.base == TipoDado.TEXTO && !tipo.ehArray) {
             // Variaveis texto inicializadas sao char* e podem referenciar memoria somente leitura.
@@ -759,7 +914,7 @@ class Transpilador(
         val sb = StringBuilder()
         val indiceInterno = "_i"
         val nomeArray = transpilarExpressao(cmd.array, parametrosAlterar)
-        val tamanho = inferirTamanhoArray(cmd.array)
+        val tamanho = tamanhoDe(cmd.array)
 
         tiposVariaveis[cmd.nomeElemento] = cmd.tipoElemento
         val buffersAntes = nomesBufferTexto.toSet()
@@ -778,9 +933,12 @@ class Transpilador(
 
     private fun verificarIndice(acesso: AcessoIndice, indice: String): String {
         val tipo = inferirTipo(acesso.array)
-        val tamanho = tipo.tamanhoFixo
-        if (!tipo.ehArray || tamanho == null) return indice
+        val fixo = tipo.tamanhoFixo
+        val array = acesso.array
+        val veioComTamanho = fixo == null && array is Identificador && array.nome in parametrosArray
+        if (!tipo.ehArray || (fixo == null && !veioComTamanho)) return indice
         val expr = acesso.indice
+        if (expr is ChamadaFuncao && expr.nome == "@ultimo") return indice
         val constante = when {
             expr is Numero && expr.tipo == TipoDado.INTEIRO -> expr.valor.toLong()
             expr is OperacaoUnaria && expr.operador == "-" ->
@@ -788,16 +946,56 @@ class Transpilador(
             else -> null
         }
         if (constante != null) {
-            if (constante < 0 || constante >= tamanho) throw ErroTranspilacao(
-                "Linha ${acesso.linha}: o índice $constante está fora do array (tamanho $tamanho)."
+            if (constante < 0 || (fixo != null && constante >= fixo)) throw ErroTranspilacao(
+                "Linha ${acesso.linha}: o índice $constante está fora do array" +
+                    (if (fixo != null) " (tamanho $fixo)." else ".")
             )
-            return indice
+            if (fixo != null) return indice
         }
         usaVerificacaoIndice = true
         cabecalhosAutomaticos.add("stdio")
         cabecalhosAutomaticos.add("stdlib")
+        val tamanho = fixo?.toString() ?: tamanhoLista((array as Identificador).nome)
         return "tc_indice($indice, $tamanho, ${acesso.linha})"
     }
+
+    /** 'v[de..ate]' segue no C como ponteiro mais tamanho, com os limites verificados. */
+    private fun fatia(no: ChamadaFuncao, parametrosAlterar: Set<String>): String {
+        val (array, de, ate) = no.argumentos
+        val inicio = transpilarExpressao(de, parametrosAlterar)
+        val fim = transpilarExpressao(ate, parametrosAlterar)
+        usaFatia = true
+        cabecalhosAutomaticos.add("stdio")
+        cabecalhosAutomaticos.add("stdlib")
+        val nome = nomeLista((array as Identificador).nome)
+        return "$nome + tc_fatia($inicio, $fim, ${tamanhoDe(array)}, ${no.linha}), (int) (($fim) - ($inicio))"
+    }
+
+    private val AUX_LISTA =
+        "static void *tc_crescer(void *v, int *tamanho, int *capacidade, size_t cada, int linha) {\n" +
+        "    if (*tamanho == *capacidade) {\n" +
+        "        int nova = *capacidade == 0 ? 8 : (*capacidade > INT_MAX / 2 ? -1 : *capacidade * 2);\n" +
+        "        void *p = nova < 0 ? NULL : realloc(v, (size_t) nova * cada);\n" +
+        "        if (p == NULL) {\n" +
+        "            fprintf(stderr, \"Linha %d: a lista não consegue crescer.\\n\", linha);\n" +
+        "            exit(1);\n" +
+        "        }\n" +
+        "        v = p;\n" +
+        "        *capacidade = nova;\n" +
+        "    }\n" +
+        "    memset((char *) v + (size_t) *tamanho * cada, 0, cada);\n" +
+        "    (*tamanho)++;\n" +
+        "    return v;\n" +
+        "}\n\n"
+
+    private val AUX_FATIA =
+        "static int tc_fatia(long long de, long long ate, long long tamanho, int linha) {\n" +
+        "    if (de < 0 || ate < de || ate > tamanho) {\n" +
+        "        fprintf(stderr, \"Linha %d: a fatia %lld..%lld não cabe no array (tamanho %lld).\\n\", linha, de, ate, tamanho);\n" +
+        "        exit(1);\n" +
+        "    }\n" +
+        "    return (int) de;\n" +
+        "}\n\n"
 
     private val AUX_INDICE =
         "static long long tc_indice(long long i, long long tamanho, int linha) {\n" +
@@ -806,6 +1004,179 @@ class Transpilador(
         "        exit(1);\n" +
         "    }\n" +
         "    return i;\n" +
+        "}\n\n"
+
+    private var usaVerificacaoDivisor = false
+
+    // só responde quando há certeza: verificar um real como inteiro truncaria o divisor
+    private fun tipoInteiro(no: No): TipoDado? {
+        val inteiros = listOf(
+            TipoDado.INTEIRO_GIGANTE, TipoDado.INTEIRO_LONGO, TipoDado.INTEIRO_POSITIVO,
+            TipoDado.INTEIRO, TipoDado.INTEIRO_CURTO, TipoDado.OCTETO
+        )
+        fun simples(tipo: Tipo?) = tipo?.takeIf { !it.ehArray && !it.ehArray2D && it.nomeStruct == null }
+            ?.base?.takeIf { it in inteiros }
+        return when (no) {
+            is Numero -> simples(inferirTipo(no))
+            is Identificador -> simples(tiposVariaveis[no.nome])
+            is AcessoIndice, is AcessoCampo -> simples(inferirTipo(no))
+            is ChamadaFuncao -> simples(retornosFuncoes[no.nome])
+                ?: if (no.nome in assinaturasFuncoes) null else tiposEmbutidos[no.nome]
+            is OperacaoUnaria -> if (no.operador == "-" || no.operador == "~") tipoInteiro(no.operando) else null
+            is OperacaoBinaria -> {
+                if (no.operador !in listOf("+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>")) return null
+                val a = tipoInteiro(no.esquerda) ?: return null
+                val b = tipoInteiro(no.direita) ?: return null
+                val maior = if (inteiros.indexOf(a) <= inteiros.indexOf(b)) a else b
+                // o C promove o octeto a int antes de fazer contas
+                when {
+                    no.operador == "<<" -> if (a == TipoDado.OCTETO) TipoDado.INTEIRO_POSITIVO else a
+                    no.operador == ">>" -> a
+                    maior == TipoDado.OCTETO && no.operador !in listOf("&", "|", "^") -> TipoDado.INTEIRO
+                    else -> maior
+                }
+            }
+            else -> null
+        }
+    }
+
+    private var usaAlocar = false
+    private var usaOcteto = false
+    private var usaFatia = false
+    private var usaLista = false
+    private var alterarAtual = setOf<String>() // parâmetros 'altere' da função em tradução
+    private var falivelAtual = false
+    private var tentativas = 0
+    private var destinoTentativa: String? = null
+
+    private val AUX_OCTETO =
+        "static uint8_t tc_octeto(long long v, int linha) {\n" +
+        "    if (v < 0 || v > 255) {\n" +
+        "        fprintf(stderr, \"Linha %d: o valor não cabe num octeto.\\n\", linha);\n" +
+        "        exit(1);\n" +
+        "    }\n" +
+        "    return (uint8_t) v;\n}\n\n"
+
+    private val tiposEmbutidos = mapOf(
+        "tamanho_de" to TipoDado.INTEIRO, "octeto_de" to TipoDado.OCTETO, "corte" to TipoDado.OCTETO,
+        "some_em_volta" to TipoDado.INTEIRO_POSITIVO, "subtraia_em_volta" to TipoDado.INTEIRO_POSITIVO,
+        "multiplique_em_volta" to TipoDado.INTEIRO_POSITIVO,
+        "tamanho_do_ficheiro" to TipoDado.INTEIRO, "leia_ficheiro" to TipoDado.INTEIRO,
+        "grave_ficheiro" to TipoDado.LOGICO
+    )
+
+    private val ficheirosUsados = linkedSetOf<String>()
+
+    private val AUX_FICHEIROS = mapOf(
+        "tamanho_do_ficheiro" to
+            "static int tc_tamanho_do_ficheiro(const char *nome) {\n" +
+            "    FILE *f = fopen(nome, \"rb\");\n" +
+            "    if (f == NULL) return -1;\n" +
+            "    long n = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;\n" +
+            "    fclose(f);\n" +
+            "    return n < 0 || n > INT_MAX ? -1 : (int) n;\n}\n\n",
+        "leia_ficheiro" to
+            "static int tc_leia_ficheiro(const char *nome, uint8_t *dados, int tamanho) {\n" +
+            "    FILE *f = fopen(nome, \"rb\");\n" +
+            "    if (f == NULL) return -1;\n" +
+            "    int lidos = (int) fread(dados, 1, (size_t) tamanho, f);\n" +
+            "    if (ferror(f)) lidos = -1;\n" +
+            "    fclose(f);\n" +
+            "    return lidos;\n}\n\n",
+        "grave_ficheiro" to
+            "static int tc_grave_ficheiro(const char *nome, const uint8_t *dados, int tamanho, int quantos, int linha) {\n" +
+            "    if (quantos < 0 || quantos > tamanho) {\n" +
+            "        fprintf(stderr, \"Linha %d: não há %d octetos para gravar.\\n\", linha, quantos);\n" +
+            "        exit(1);\n    }\n" +
+            "    FILE *f = fopen(nome, \"wb\");\n" +
+            "    if (f == NULL) return 0;\n" +
+            "    int certo = fwrite(dados, 1, (size_t) quantos, f) == (size_t) quantos;\n" +
+            "    return fclose(f) == 0 && certo;\n}\n\n"
+    )
+
+    private val AUX_ALOCAR =
+        "static void *tc_alocar(int n, size_t cada, int linha) {\n" +
+        "    void *p = n > 0 ? calloc((size_t) n, cada) : NULL;\n" +
+        "    if (p == NULL) {\n" +
+        "        fprintf(stderr, \"Linha %d: 'aloque' falhou (tamanho %d).\\n\", linha, n);\n" +
+        "        exit(1);\n" +
+        "    }\n" +
+        "    return p;\n}\n\n"
+
+    // contas verificadas: só entram no C as que o programa usa
+    private val contas = linkedMapOf<String, String>()
+
+    /** Nome do auxiliar de 'op' para este tipo; 'noLugar' altera a própria variável ('+=', '++'). */
+    private fun conta(op: String, tipo: TipoDado, noLugar: Boolean): String {
+        val (c, sufixo) = when (tipo) {
+            TipoDado.INTEIRO_CURTO -> if (noLugar) "short" to "_curto" else "int" to ""
+            TipoDado.OCTETO -> if (noLugar) { cabecalhosAutomaticos.add("stdint"); "uint8_t" to "_octeto" } else "int" to ""
+            TipoDado.INTEIRO_POSITIVO -> "unsigned int" to "_positivo"
+            TipoDado.INTEIRO_LONGO -> "long" to "_longo"
+            TipoDado.INTEIRO_GIGANTE -> "long long" to "_gigante"
+            else -> "int" to ""
+        }
+        val base = when (op) { "+" -> "somar"; "-" -> "subtrair"; "*" -> "multiplicar"; "/" -> "dividir"; else -> "resto" }
+        val nome = "tc_$base$sufixo" + if (noLugar) "_em" else ""
+        cabecalhosAutomaticos.add("stdio")
+        cabecalhosAutomaticos.add("stdlib")
+        contas.getOrPut(nome) {
+            val a = if (noLugar) "*p" else "a"
+            val parametros = if (noLugar) "$c *p, $c b, int linha" else "$c a, $c b, int linha"
+            val guardar = if (noLugar) "*p = r;" else "return r;"
+            val corpo = if (op == "/" || op == "%") {
+                val estoura = when (c) {
+                    "int" -> " || (b == -1 && $a == INT_MIN)"
+                    "long" -> " || (b == -1 && $a == LONG_MIN)"
+                    "long long" -> " || (b == -1 && $a == LLONG_MIN)"
+                    else -> ""
+                }
+                if (estoura.isNotEmpty()) cabecalhosAutomaticos.add("limits")
+                "    if (b == 0$estoura) {\n" +
+                    "        fprintf(stderr, \"Linha %d: divisão impossível (por zero ou estoura o inteiro).\\n\", linha);\n" +
+                    "        exit(1);\n    }\n    $c r = $a $op b;\n"
+            } else {
+                val f = when (op) { "+" -> "add"; "-" -> "sub"; else -> "mul" }
+                "    $c r;\n    if (__builtin_${f}_overflow($a, b, &r)) {\n" +
+                    "        fprintf(stderr, \"Linha %d: a conta estoura o inteiro.\\n\", linha);\n" +
+                    "        exit(1);\n    }\n"
+            }
+            "static ${if (noLugar) "void" else c} $nome($parametros) {\n$corpo    $guardar\n}\n\n"
+        }
+        return nome
+    }
+
+    private fun contaNoLugar(op: String, alvo: No, alvoStr: String, valor: String, linha: Int): String? {
+        val tipo = tipoInteiro(alvo) ?: return null
+        val endereco = if (alvoStr.startsWith("*")) alvoStr.substring(1) else "&$alvoStr"
+        return "${conta(op, tipo, true)}($endereco, $valor, $linha)"
+    }
+
+    private fun verificarDivisor(dividendo: No, divisor: No, codigo: String, linha: Int): String {
+        val tipo = tipoInteiro(divisor) ?: return codigo
+        if (tipoInteiro(dividendo) == null) return codigo
+        val literal = (divisor as? OperacaoUnaria)?.operando ?: divisor
+        if (literal is Numero) return codigo // o zero constante é recusado pelo validador
+        usaVerificacaoDivisor = true
+        cabecalhosAutomaticos.add("stdio")
+        cabecalhosAutomaticos.add("stdlib")
+        val conversao = when (tipo) {
+            TipoDado.INTEIRO_CURTO -> "short"
+            TipoDado.INTEIRO_POSITIVO -> "unsigned int"
+            TipoDado.INTEIRO_LONGO -> "long"
+            TipoDado.INTEIRO_GIGANTE -> "long long"
+            else -> "int"
+        }
+        return "($conversao)tc_divisor($codigo, $linha)"
+    }
+
+    private val AUX_DIVISOR =
+        "static long long tc_divisor(long long d, int linha) {\n" +
+        "    if (d == 0) {\n" +
+        "        fprintf(stderr, \"Linha %d: divisão por zero.\\n\", linha);\n" +
+        "        exit(1);\n" +
+        "    }\n" +
+        "    return d;\n" +
         "}\n\n"
 
     private fun inferirTamanhoArray(expressaoArray: No): String {
@@ -910,16 +1281,22 @@ class Transpilador(
         val sb = StringBuilder()
         sb.append("$ind" + "switch (${transpilarExpressao(cmd.valor, parametrosAlterar)}) {\n")
         for (caso in cmd.casos) {
-            sb.append("${indentacao(nivel + 1)}case ${transpilarExpressao(caso.valor, parametrosAlterar)}:\n")
+            val chaves = declara(caso.corpo)
+            sb.append("${indentacao(nivel + 1)}case ${transpilarExpressao(caso.valor, parametrosAlterar)}:${if (chaves) " {" else ""}\n")
             sb.append(transpilarComandosComEscopoTexto(caso.corpo, nivel + 2, parametrosAlterar))
+            if (chaves) sb.append("${indentacao(nivel + 1)}}\n")
         }
         if (cmd.padrao != null) {
-            sb.append("${indentacao(nivel + 1)}default:\n")
+            val chaves = declara(cmd.padrao)
+            sb.append("${indentacao(nivel + 1)}default:${if (chaves) " {" else ""}\n")
             sb.append(transpilarComandosComEscopoTexto(cmd.padrao, nivel + 2, parametrosAlterar))
+            if (chaves) sb.append("${indentacao(nivel + 1)}}\n")
         }
         sb.append("$ind}\n")
         return sb.toString()
     }
+
+    private fun declara(corpo: List<No>): Boolean = corpo.any { it is DeclaracaoVariavel || it is ComandoDeclaracoes }
 
     // -------------------------------------------------------------
     // Atribuição / incremento (considera 'altere' -> desreferência *nome)
@@ -932,12 +1309,22 @@ class Transpilador(
             atr.alvo is Identificador && atr.alvo.nome in nomesBufferTexto &&
             tiposVariaveis[atr.alvo.nome]?.base == TipoDado.TEXTO)
             return memoria.copiar(alvoStr, valorStr)
+        if (atr.operador != "=" && !atr.semEstouro && tipoInteiro(atr.valor) != null) {
+            contaNoLugar(atr.operador.dropLast(1), atr.alvo, alvoStr, valorStr, atr.linha)?.let { return it }
+        }
+        if ((atr.operador == "/=" || atr.operador == "%=") && !atr.divisorProvado)
+            return "$alvoStr ${atr.operador} ${verificarDivisor(atr.alvo, atr.valor, valorStr, atr.linha)}"
         return "$alvoStr ${atr.operador} $valorStr"
     }
 
     private fun transpilarIncrementoDecremento(cmd: IncrementoDecremento, parametrosAlterar: Set<String>): String {
         val alvoStr = transpilarExpressao(cmd.alvo, parametrosAlterar)
-        return "$alvoStr${cmd.operador}"
+        if (!cmd.semEstouro) {
+            val op = cmd.operador.take(1)
+            contaNoLugar(op, cmd.alvo, alvoStr, "1", cmd.linha)?.let { return it }
+        }
+        // '*x++' avançava o ponteiro em vez de somar ao valor
+        return if (alvoStr.startsWith("*")) "($alvoStr)${cmd.operador}" else "$alvoStr${cmd.operador}"
     }
 
     // -------------------------------------------------------------
@@ -946,7 +1333,7 @@ class Transpilador(
 
     private fun transpilarExpressao(expressao: No, parametrosAlterar: Set<String>): String = when (expressao) {
         is Numero -> when (expressao.tipo) {
-            TipoDado.INTEIRO -> expressao.valor
+            TipoDado.INTEIRO -> expressao.escrita ?: expressao.valor
             else -> if ('.' in expressao.valor) expressao.valor else "${expressao.valor}.0"
         }
         is Texto -> "\"${expressao.valor}\""
@@ -954,8 +1341,12 @@ class Transpilador(
         is Logico -> if (expressao.valor) "1" else "0"
         is Identificador -> {
             when {
+                expressao.nome in listasRecebidas -> nomeLista(expressao.nome)
                 expressao.nome in parametrosAlterar -> "*${expressao.nome}"
-                expressao.nome in constantesTraduzidas -> constantesTraduzidas.getValue(expressao.nome)
+                expressao.nome in constantesTraduzidas -> {
+                    cabecalhosAutomaticos.add("math")
+                    constantesTraduzidas.getValue(expressao.nome)
+                }
                 LibGraficos.ehConstante(expressao.nome) -> LibGraficos.constantes.getValue(expressao.nome).nomeC
                 else -> expressao.nome
             }
@@ -965,10 +1356,19 @@ class Transpilador(
             val dir = transpilarExpressao(expressao.direita, parametrosAlterar)
             val comparaTexto = (expressao.operador == "==" || expressao.operador == "!=") &&
                 (inferirTipo(expressao.esquerda).base == TipoDado.TEXTO || inferirTipo(expressao.direita).base == TipoDado.TEXTO)
-            if (comparaTexto) {
+            val tipo = if (expressao.operador in listOf("+", "-", "*", "/", "%") && !expressao.semEstouro)
+                tipoInteiro(expressao) else null
+            if (tipo != null) {
+                "${conta(expressao.operador, tipo, false)}($esq, $dir, ${expressao.linha})"
+            } else if (expressao.operador == "<<" && expressao.semSinal &&
+                tipoInteiro(expressao.esquerda) == TipoDado.OCTETO) {
+                "((unsigned int) $esq << $dir)"
+            } else if (comparaTexto) {
                 // em C, '==' entre textos compara enderecos; o conteudo se compara com strcmp
                 usouStrcmp = true
                 "(strcmp($esq, $dir) ${expressao.operador} 0)"
+            } else if ((expressao.operador == "/" || expressao.operador == "%") && !expressao.divisorProvado) {
+                "($esq ${expressao.operador} ${verificarDivisor(expressao.esquerda, expressao.direita, dir, expressao.linha)})"
             } else {
                 "($esq ${expressao.operador} $dir)"
             }
@@ -976,10 +1376,19 @@ class Transpilador(
         is OperacaoUnaria -> {
             val operando = transpilarExpressao(expressao.operando, parametrosAlterar)
             // evita '- -x' virar '--x' (decremento) em C
-            if (expressao.operando is OperacaoUnaria) "${expressao.operador}($operando)"
+            val tipo = if (expressao.operador == "-" && !expressao.semEstouro) tipoInteiro(expressao.operando) else null
+            if (tipo != null && tipo != TipoDado.INTEIRO_POSITIVO && expressao.operando !is Numero)
+                "${conta("-", tipo, false)}(0, $operando, ${expressao.linha})"
+            else if (expressao.operador == "~" && tipoInteiro(expressao.operando) == TipoDado.OCTETO)
+                "((uint8_t) ~$operando)"
+            else if (expressao.operando is OperacaoUnaria) "${expressao.operador}($operando)"
             else "${expressao.operador}$operando"
         }
-        is ChamadaFuncao -> transpilarChamadaFuncao(expressao, parametrosAlterar)
+        is ChamadaFuncao ->
+            if (expressao.nome == "existe" && opacos.isNotEmpty() && expressao.nome !in assinaturasFuncoes) {
+                cabecalhosAutomaticos.add("stdlib")
+                "(${transpilarExpressao(expressao.argumentos.first(), parametrosAlterar)} != NULL)"
+            } else transpilarChamadaFuncao(expressao, parametrosAlterar)
         is AcessoIndice -> {
             val arrExpr = expressao.array
             // parâmetro 'altere' é ponteiro: (*v)[i], senão '*v[i]' leria como *(v[i])
@@ -1023,14 +1432,69 @@ class Transpilador(
 
         val ehEnderecavel = { no: No -> no is Identificador || no is AcessoCampo || no is AcessoIndice }
 
-        val argumentos = chamada.argumentos.mapIndexed { i, arg ->
+        if (chamada.nome == "tamanho_de" && assinatura == null) return tamanhoDe(chamada.argumentos.first())
+        if (assinatura == null && chamada.nome in tiposEmbutidos) {
+            val partes = chamada.argumentos.map { transpilarExpressao(it, parametrosAlterarDoEscopoAtual) }
+            cabecalhosAutomaticos.add("stdint")
+            if (chamada.nome in AUX_FICHEIROS) {
+                ficheirosUsados.add(chamada.nome)
+                listOf("stdio", "stdlib").forEach { cabecalhosAutomaticos.add(it) }
+                if (chamada.nome == "tamanho_do_ficheiro") {
+                    cabecalhosAutomaticos.add("limits")
+                    return "tc_tamanho_do_ficheiro(${partes[0]})"
+                }
+                val dados = "${partes[1]}, ${tamanhoDe(chamada.argumentos[1])}"
+                return if (chamada.nome == "leia_ficheiro") "tc_leia_ficheiro(${partes[0]}, $dados)"
+                    else "tc_grave_ficheiro(${partes[0]}, $dados, ${partes[2]}, ${chamada.linha})"
+            }
+            return when (chamada.nome) {
+                "corte" -> "((uint8_t) (${partes[0]}))"
+                "octeto_de" -> {
+                    usaOcteto = true
+                    cabecalhosAutomaticos.add("stdio")
+                    cabecalhosAutomaticos.add("stdlib")
+                    "tc_octeto(${partes[0]}, ${chamada.linha})"
+                }
+                else -> {
+                    val op = mapOf("some_em_volta" to "+", "subtraia_em_volta" to "-").getOrDefault(chamada.nome, "*")
+                    "((unsigned int) (${partes[0]}) $op (unsigned int) (${partes[1]}))"
+                }
+            }
+        }
+
+        if (chamada.nome == "@crescer") {
+            val v = (chamada.argumentos[0] as Identificador).nome
+            val l = nomeLista(v)
+            return "$l = tc_crescer($l, &${tamanhoLista(v)}, &${tamanhoLista(v, "capacidade")}, sizeof(*$l), ${chamada.linha})"
+        }
+        if (chamada.nome == "@ultimo") return "${tamanhoLista((chamada.argumentos[0] as Identificador).nome)} - 1"
+        if (chamada.nome == "@reprovado") {
+            cabecalhosAutomaticos.addAll(listOf("stdio", "stdlib"))
+            val nome = transpilarExpressao(chamada.argumentos[0], alterarAtual)
+            return "printf(\"teste %s: falhou na linha ${chamada.linha}\\n\", $nome);\n        exit(1)"
+        }
+        if (chamada.nome == "@falhou") return "tc_erro$tentativas != NULL"
+        if (chamada.nome == "@erro") return "tc_erro$tentativas"
+        var argumentos = chamada.argumentos.mapIndexed { i, arg ->
+            if (arg is ChamadaFuncao && arg.nome == "@fatia") return@mapIndexed fatia(arg, parametrosAlterarDoEscopoAtual)
+            if (assinatura?.getOrNull(i)?.ehLista == true) {
+                val v = (arg as Identificador).nome
+                return@mapIndexed "&${nomeLista(v)}, &${tamanhoLista(v)}, &${tamanhoLista(v, "capacidade")}"
+            }
             val paramEhAlterar = assinatura?.getOrNull(i)?.ehAlterar == true
             if (paramEhAlterar && ehEnderecavel(arg)) {
                 "&${transpilarExpressao(arg, parametrosAlterarDoEscopoAtual)}"
             } else {
-                transpilarExpressao(arg, parametrosAlterarDoEscopoAtual)
+                val codigo = transpilarExpressao(arg, parametrosAlterarDoEscopoAtual)
+                val p = assinatura?.getOrNull(i)
+                if (p != null && recebeTamanho(p) && chamada.nome in funcoesComCorpo) "$codigo, ${tamanhoDe(arg)}"
+                else codigo
             }
         }.joinToString(", ")
+        val saidaTentativa = destinoTentativa
+        if (chamada.tentada && saidaTentativa != null) {
+            argumentos = listOfNotNull(argumentos.ifEmpty { null }, "&$saidaTentativa").joinToString(", ")
+        }
 
         // No modo seguro, apenas destinos locais de texto permitem escrita.
         // No modo normal, as restantes chamadas conservam a tradução

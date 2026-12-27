@@ -102,11 +102,13 @@ funcao exemplo(): inteiro {
 }
 funcao inicio() {}'
 
-rejeitar "retorno_faltante" '
-funcao exemplo(): inteiro {
-    inteiro x = 2
-}
-funcao inicio() {}'
+printf 'funcao exemplo(): inteiro {\n    inteiro x = 2\n}\nfuncao inicio() {}\n' > "$TMP/retorno_faltante.port"
+if java -jar "$PORT_JAR" -o "$TMP/retorno_faltante.c" "$TMP/retorno_faltante.port" >"$TMP/retorno_faltante.log" 2>&1 ||
+    ! grep -q 'todos os caminhos' "$TMP/retorno_faltante.log"; then
+    echo "FALHOU: função sem 'retorne' aceite" >&2
+    exit 1
+fi
+echo "OK (rejeitado): retorno_faltante"
 
 rejeitar "vazio_com_valor" '
 funcao exemplo(): vazio {

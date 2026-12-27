@@ -6,6 +6,7 @@ Aqui está tudo o que precisas para escrever, compilar e distribuir programas em
 
 - Nunca escreveste em PortugolTipado: lê os capítulos 1 a 8, por ordem. Cada um tem um exemplo para copiar e um exercício no fim.
 - Já programas e queres só consultar: usa o [Manual de referência](MANUAL.md).
+- Queres tudo sobre segurança, `lista`, `falivel` e `teste`: [referência completa](referencia-completa.md).
 - Queres lições curtas e soltas: vê os [tutoriais](tutorial/).
 
 ## Capítulos do manual

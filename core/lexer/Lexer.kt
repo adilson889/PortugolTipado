@@ -11,7 +11,7 @@ enum class TipoToken {
     INTEIRO, REAL, DUPLO, TEXTO_TIPO, CARACTERE_TIPO, LOGICO, VAZIO, TEMPO,
 
     // Modificadores de tipo (combinam com INTEIRO/DUPLO: "inteiro longo", "duplo longo", "inteiro longo longo")
-    LONGO, CURTO, POSITIVO,
+    LONGO, CURTO, POSITIVO, OCTETO,
 
     // Palavras-chave estruturais
     INICIO, INCLUA, FUNCAO, RETORNA, ALTERAR, ESTRUTURA, CONST,
@@ -30,14 +30,16 @@ enum class TipoToken {
     CHAVE_ESQ, CHAVE_DIR, // { }
     PARENTESE_ESQ, PARENTESE_DIR, // ( )
     COLCHETE_ESQ, COLCHETE_DIR, // [ ]
-    PONTO, VIRGULA, PONTO_E_VIRGULA, DOIS_PONTOS,
+    PONTO, INTERVALO, VIRGULA, PONTO_E_VIRGULA, DOIS_PONTOS,
 
     // Operadores
     MAIS, MENOS, VEZES, DIVIDIR, RESTO,
     IGUAL, MAIS_IGUAL, MENOS_IGUAL, VEZES_IGUAL, DIVIDIR_IGUAL, RESTO_IGUAL,
+    BITS_IGUAL, NUMERO_HEX,
     INCREMENTO, DECREMENTO,
     IGUAL_IGUAL, DIFERENTE, MAIOR, MENOR, MAIOR_IGUAL, MENOR_IGUAL,
     E_LOGICO, OU_LOGICO, NEGACAO,
+    E_BIT, OU_BIT, XOR_BIT, NAO_BIT, DESLOCA_ESQ, DESLOCA_DIR,
 
     // Especiais
     CORPO_BRUTO, // texto cru entre as chavetas de um 'componente' (biblioteca interface)
@@ -80,6 +82,7 @@ class Lexer(
             "longo" to TipoToken.LONGO,
             "curto" to TipoToken.CURTO,
             "positivo" to TipoToken.POSITIVO,
+            "octeto" to TipoToken.OCTETO,
 
             "inicio" to TipoToken.INICIO,
             "inclua" to TipoToken.INCLUA,
@@ -175,6 +178,13 @@ class Lexer(
         val linhaInicio = linha
         val inicio = posicao
         var ehDecimal = false
+
+        if (caractereAtual() == '0' && caractereSeguinte().lowercaseChar() == 'x') {
+            avancar(); avancar()
+            while (!fimDoArquivo() && (caractereAtual().isLetterOrDigit() || caractereAtual() == '_')) avancar()
+            tokens.add(Token(TipoToken.NUMERO_HEX, fonte.substring(inicio, posicao), linhaInicio))
+            return
+        }
 
         while (!fimDoArquivo() && caractereAtual().isDigit()) avancar()
 
@@ -357,7 +367,7 @@ class Lexer(
             ')' -> TipoToken.PARENTESE_DIR to ")"
             '[' -> TipoToken.COLCHETE_ESQ to "["
             ']' -> TipoToken.COLCHETE_DIR to "]"
-            '.' -> TipoToken.PONTO to "."
+            '.' -> if (proximoEh('.')) { avancar(); TipoToken.INTERVALO to ".." } else TipoToken.PONTO to "."
             ',' -> TipoToken.VIRGULA to ","
             ';' -> TipoToken.PONTO_E_VIRGULA to ";"
             ':' -> TipoToken.DOIS_PONTOS to ":"
@@ -394,19 +404,31 @@ class Lexer(
             }
             '>' -> when {
                 proximoEh('=') -> { avancar(); TipoToken.MAIOR_IGUAL to ">=" }
+                proximoEh('>') -> {
+                    avancar()
+                    if (proximoEh('=')) { avancar(); TipoToken.BITS_IGUAL to ">>=" } else TipoToken.DESLOCA_DIR to ">>"
+                }
                 else -> TipoToken.MAIOR to ">"
             }
             '<' -> when {
                 proximoEh('=') -> { avancar(); TipoToken.MENOR_IGUAL to "<=" }
+                proximoEh('<') -> {
+                    avancar()
+                    if (proximoEh('=')) { avancar(); TipoToken.BITS_IGUAL to "<<=" } else TipoToken.DESLOCA_ESQ to "<<"
+                }
                 else -> TipoToken.MENOR to "<"
             }
+            '^' -> if (proximoEh('=')) { avancar(); TipoToken.BITS_IGUAL to "^=" } else TipoToken.XOR_BIT to "^"
+            '~' -> TipoToken.NAO_BIT to "~"
             '&' -> when {
                 proximoEh('&') -> { avancar(); TipoToken.E_LOGICO to "&&" }
-                else -> throw ErroLexico("símbolo '&' sozinho não é permitido no TypeC (sem ponteiros)", linhaInicio, fonte, nomeArquivo)
+                proximoEh('=') -> { avancar(); TipoToken.BITS_IGUAL to "&=" }
+                else -> TipoToken.E_BIT to "&"
             }
             '|' -> when {
                 proximoEh('|') -> { avancar(); TipoToken.OU_LOGICO to "||" }
-                else -> throw ErroLexico("símbolo '|' sozinho não é reconhecido", linhaInicio, fonte, nomeArquivo)
+                proximoEh('=') -> { avancar(); TipoToken.BITS_IGUAL to "|=" }
+                else -> TipoToken.OU_BIT to "|"
             }
             else -> throw ErroLexico("símbolo desconhecido: '$c'", linhaInicio, fonte, nomeArquivo)
         }

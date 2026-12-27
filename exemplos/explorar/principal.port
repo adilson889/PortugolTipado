@@ -11,7 +11,7 @@ funcao inicio() {
 
     escreva("=== Sistema de Alunos ===\n\n")
 
-    estrutura Aluno turma[5]
+    estrutura Aluno turma[5] = {0}
 
     // --- Cadastro ---
     preencher(turma[0], "Ana Silva", 16)

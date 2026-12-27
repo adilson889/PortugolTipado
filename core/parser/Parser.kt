@@ -58,7 +58,14 @@ class Parser(
      */
     fun parsearTolerante(): ResultadoParse {
         erros.clear()
-        val programa = parsearPrograma()
+        var programa = parsearPrograma()
+        if (erros.isEmpty()) {
+            try {
+                programa = Expansor(fonte, nomeArquivo).expandir(programa)
+            } catch (e: ErroTypeC) {
+                registrarErro(e)
+            }
+        }
         return ResultadoParse(programa, erros.toList())
     }
 
@@ -124,6 +131,25 @@ class Parser(
                     verifica(TipoToken.INCLUA) -> includes.add(parsearInclua())
                     verifica(TipoToken.ESTRUTURA) -> declaracoesGlobais.add(parsearStruct())
                     ehInicioDeFuncao() -> declaracoesGlobais.add(parsearFuncao())
+                    atual().texto == "oculte" && proximo().tipo == TipoToken.FUNCAO -> {
+                        avancar()
+                        declaracoesGlobais.add(parsearFuncao().copy(oculta = true))
+                    }
+                    atual().texto == "teste" && proximo().tipo == TipoToken.TEXTO -> {
+                        val linha = avancar().linha
+                        val nome = avancar().texto
+                        val numero = declaracoesGlobais.count { it is DeclaracaoFuncao && it.teste != null } + 1
+                        declaracoesGlobais.add(DeclaracaoFuncao(
+                            Tipo(TipoDado.VAZIO), "tc_teste_$numero", emptyList(), parsearBloco(), null, linha, teste = nome
+                        ))
+                    }
+                    atual().texto == "implemente" && proximo().tipo == TipoToken.IDENTIFICADOR ->
+                        declaracoesGlobais.addAll(parsearImplemente())
+                    atual().texto == "tipo" && proximo().tipo == TipoToken.IDENTIFICADOR ->
+                        declaracoesGlobais.add(parsearTipoOpaco())
+                    atual().texto == "enumere" && proximo().tipo == TipoToken.IDENTIFICADOR ->
+                        declaracoesGlobais.add(parsearEnum())
+                    verifica(TipoToken.CONST) -> declaracoesGlobais.add(parsearConstanteExterna())
                     else -> throw ErroSintatico(
                         "esperado 'inclua', 'estrutura', declaração de função ou 'inicio'",
                         atual().linha,
@@ -161,6 +187,52 @@ class Parser(
             t.texto.all { it.isLetterOrDigit() || it == '_' }
         if (t.linha == linhaInclua && t.tipo != TipoToken.TEXTO && ehPalavra) return avancar().texto
         throw ErroSintatico("esperado nome da biblioteca ou caminho entre aspas após 'inclua'", linhaInclua, fonte, nomeArquivo)
+    }
+
+    /** 'implemente T { funcao m(...) }' cria 'T_m(altere T eu, ...)'. */
+    private fun parsearImplemente(): List<DeclaracaoFuncao> {
+        avancar()
+        val tipo = consumir(TipoToken.IDENTIFICADOR, "esperado o nome da estrutura após 'implemente'")
+        consumir(TipoToken.CHAVE_ESQ, "esperado '{' após o nome da estrutura")
+        val metodos = mutableListOf<DeclaracaoFuncao>()
+        while (!verifica(TipoToken.CHAVE_DIR) && !fimDosTokens()) {
+            val oculta = atual().texto == "oculte"
+            if (oculta) avancar()
+            val f = parsearFuncao()
+            if (f.corpo == null) throw ErroSintatico("um método precisa de corpo", f.linha, fonte, nomeArquivo)
+            val eu = Parametro(Tipo(TipoDado.VAZIO, nomeStruct = tipo.texto), "eu", true, f.linha)
+            metodos.add(f.copy(nome = "${tipo.texto}_${f.nome}", parametros = listOf(eu) + f.parametros, oculta = oculta))
+        }
+        consumir(TipoToken.CHAVE_DIR, "esperado '}' para fechar 'implemente'")
+        return metodos
+    }
+
+    private fun parsearEnum(): DeclaracaoEnum {
+        val linha = avancar().linha
+        val nome = consumir(TipoToken.IDENTIFICADOR, "esperado nome da enumeração")
+        consumir(TipoToken.CHAVE_ESQ, "esperado '{' após o nome da enumeração")
+        val valores = mutableListOf<String>()
+        while (!verifica(TipoToken.CHAVE_DIR) && !fimDosTokens()) {
+            valores.add(consumir(TipoToken.IDENTIFICADOR, "esperado o nome de um valor").texto)
+            consumirSeExistir(TipoToken.VIRGULA)
+        }
+        consumir(TipoToken.CHAVE_DIR, "esperado '}' para fechar a enumeração")
+        return DeclaracaoEnum(nome.texto, valores, linha)
+    }
+
+    private fun parsearTipoOpaco(): DeclaracaoTipo {
+        val linha = avancar().linha
+        val nome = consumir(TipoToken.IDENTIFICADOR, "esperado nome do tipo")
+        consumir(TipoToken.IGUAL, "esperado '=' seguido do nome do tipo em C (ex: tipo Janela = SDL_Window)")
+        val nomeC = consumir(TipoToken.IDENTIFICADOR, "esperado nome do tipo em C")
+        return DeclaracaoTipo(nome.texto, nomeC.texto, linha)
+    }
+
+    /** 'const inteiro NOME' sem valor: a constante já existe no cabeçalho C. */
+    private fun parsearConstanteExterna(): DeclaracaoVariavel {
+        val linha = atual().linha
+        consumir(TipoToken.CONST, "esperado 'const'")
+        return parsearDeclarador(parsearTipo(), true, linha)
     }
 
     private fun parsearInclua(): Inclua {
@@ -202,7 +274,7 @@ class Parser(
     private fun ehTokenDeTipo(tipo: TipoToken): Boolean = tipo in setOf(
         TipoToken.INTEIRO, TipoToken.REAL, TipoToken.DUPLO, TipoToken.TEXTO_TIPO,
         TipoToken.CARACTERE_TIPO, TipoToken.LOGICO, TipoToken.VAZIO, TipoToken.TEMPO,
-        TipoToken.ESTRUTURA
+        TipoToken.ESTRUTURA, TipoToken.OCTETO
     )
 
     private fun parsearTipo(): Tipo {
@@ -219,6 +291,16 @@ class Parser(
             return Tipo(TipoDado.VAZIO, ehArray, nomeStruct = nome.texto)
         }
 
+        if (tipoToken.tipo == TipoToken.IDENTIFICADOR) {
+            avancar()
+            var ehArray = false
+            if (verifica(TipoToken.COLCHETE_ESQ) && proximo().tipo == TipoToken.COLCHETE_DIR) {
+                avancar(); avancar()
+                ehArray = true
+            }
+            return Tipo(TipoDado.VAZIO, ehArray, nomeStruct = tipoToken.texto)
+        }
+
         val base = when (tipoToken.tipo) {
             TipoToken.INTEIRO -> TipoDado.INTEIRO
             TipoToken.REAL -> TipoDado.REAL
@@ -228,6 +310,7 @@ class Parser(
             TipoToken.LOGICO -> TipoDado.LOGICO
             TipoToken.VAZIO -> TipoDado.VAZIO
             TipoToken.TEMPO -> TipoDado.TEMPO
+            TipoToken.OCTETO -> TipoDado.OCTETO
             else -> throw ErroSintatico("esperado um tipo válido (inteiro, real, texto...)", tipoToken.linha, fonte, nomeArquivo)
         }
         avancar()
@@ -272,8 +355,43 @@ class Parser(
             TipoToken.IGNORAR -> { val l = atual().linha; avancar(); ComandoIgnorar(l) }
             TipoToken.RETORNA -> parsearRetorna()
             TipoToken.CONST -> parsearDeclaracoes()
-            else -> {
-                if (ehTokenDeTipo(atual().tipo)) {
+            else -> if (atual().texto == "lista" && proximo().linha == atual().linha &&
+                (ehTokenDeTipo(proximo().tipo) || proximo().tipo == TipoToken.IDENTIFICADOR)
+            ) {
+                val l = avancar().linha
+                val tipo = parsearTipo()
+                val nome = consumir(TipoToken.IDENTIFICADOR, "esperado o nome da lista").texto
+                if (tipo.ehArray) throw ErroSintatico("uma lista escreve-se sem '[]' (ex: lista inteiro v)", l, fonte, nomeArquivo)
+                DeclaracaoVariavel(tipo.copy(ehArray = true), nome, ChamadaFuncao("@lista", emptyList(), l), l)
+            } else if (atual().texto == "confirme" && proximo().tipo == TipoToken.PARENTESE_ESQ) {
+                val l = avancar().linha
+                avancar()
+                val condicao = parsearExpressao()
+                consumir(TipoToken.PARENTESE_DIR, "esperado ')' para fechar 'confirme'")
+                ComandoSe(OperacaoUnaria("!", condicao, l), listOf(
+                    ExpressaoComando(ChamadaFuncao("@reprovado", emptyList(), l), l)
+                ), emptyList(), null, l)
+            } else if (atual().texto == "tente" && proximo().tipo == TipoToken.IDENTIFICADOR && proximo().linha == atual().linha) {
+                val l = atual().linha
+                ExpressaoComando(parsearExpressao(), l)
+            } else if (atual().texto == "falhe" && proximo().linha == atual().linha &&
+                (proximo().tipo == TipoToken.TEXTO || proximo().tipo == TipoToken.IDENTIFICADOR)
+            ) {
+                val l = avancar().linha
+                ComandoRetorna(ChamadaFuncao("@falhe", listOf(parsearExpressao()), l), l)
+            } else if (atual().texto == "adie" && proximo().texto.firstOrNull()?.isLetter() == true &&
+                proximo().linha == atual().linha
+            ) {
+                parsearAdie()
+            } else if (atual().texto == "conserve" &&
+                (ehTokenDeTipo(proximo().tipo) || proximo().tipo == TipoToken.IDENTIFICADOR) &&
+                proximo().linha == atual().linha
+            ) {
+                parsearConservada()
+            } else {
+                val declaraOpaco = atual().tipo == TipoToken.IDENTIFICADOR &&
+                    proximo().tipo == TipoToken.IDENTIFICADOR && proximo().linha == atual().linha
+                if (ehTokenDeTipo(atual().tipo) || declaraOpaco) {
                     parsearDeclaracoes()
                 } else if (ehInicioDeComponente()) {
                     parsearComponente()
@@ -282,6 +400,46 @@ class Parser(
                 }
             }
         }
+    }
+
+    private fun parsearConservada(): DeclaracaoVariavel {
+        val linha = avancar().linha
+        val d = parsearDeclaracaoVariavel()
+        val v = d.valorInicial
+        val literal = v is Numero || v is Caractere || v is Logico ||
+            (v is OperacaoUnaria && v.operador == "-" && v.operando is Numero) ||
+            (v is Identificador && d.tipo.nomeStruct != null)
+        val simples = !d.tipo.ehArray && !d.tipo.ehArray2D && d.tipo.base != TipoDado.TEXTO
+        if (d.ehConstante || !simples || !literal) {
+            throw ErroSintatico(
+                "'conserve' só guarda um número, caractere, lógico ou enumeração, com valor inicial fixo (ex: conserve inteiro n = 0)",
+                linha, fonte, nomeArquivo
+            )
+        }
+        return d.copy(ehConservada = true)
+    }
+
+    private fun parsearTente(): No {
+        val linha = avancar().linha
+        val chamada = parsearPosfixo() as? ChamadaFuncao
+            ?: throw ErroSintatico("depois de 'tente' vem uma chamada a uma função 'falivel'", linha, fonte, nomeArquivo)
+        if (!(verifica(TipoToken.SENAO) && proximo().tipo == TipoToken.PARENTESE_ESQ)) return chamada.copy(tentada = true)
+        avancar(); avancar()
+        val nome = consumir(TipoToken.IDENTIFICADOR, "esperado o nome do erro (ex: senao (erro) { ... })").texto
+        consumir(TipoToken.PARENTESE_DIR, "esperado ')' após o nome do erro")
+        return chamada.copy(tentada = true, nomeErro = nome, senao = parsearBloco())
+    }
+
+    private fun parsearAdie(): No {
+        val linha = avancar().linha
+        val chamada = if (atual().tipo == TipoToken.IDENTIFICADOR) parsearExpressao() else null
+        val simples = chamada is ChamadaFuncao && chamada.argumentos.all {
+            it is Identificador || it is Numero || it is Texto || it is Caractere || it is Logico
+        }
+        if (!simples) throw ErroSintatico(
+            "'adie' só aceita uma chamada a uma função, com nomes ou valores fixos (ex: adie libere(dados))", linha, fonte, nomeArquivo
+        )
+        return ExpressaoComando(ChamadaFuncao("@adie", listOfNotNull(chamada), linha), linha)
     }
 
     private fun parsearBloco(): List<No> {
@@ -505,15 +663,26 @@ class Parser(
         return ComandoPara(inicializacao, condicao, incremento, corpo, linha)
     }
 
-    private fun parsearParaCadaResto(linha: Int): ComandoParaCada {
+    private fun parsearParaCadaResto(linha: Int): No {
         consumir(TipoToken.CADA, "esperado 'cada' após 'para'")
         consumir(TipoToken.PARENTESE_ESQ, "esperado '(' após 'para cada'")
         val tipo = parsearTipo()
         val nome = consumir(TipoToken.IDENTIFICADOR, "esperado nome da variável em 'para cada'")
         consumir(TipoToken.EM, "esperado 'em' em 'para cada (tipo nome em array)'")
         val array = parsearExpressao()
+        val ate = if (consumirSeExistir(TipoToken.INTERVALO)) parsearExpressao() else null
         consumir(TipoToken.PARENTESE_DIR, "esperado ')' para fechar 'para cada'")
         val corpo = parsearBloco()
+        if (ate != null) {
+            if (tipo.ehArray || tipo.nomeStruct != null || tipo.base !in setOf(TipoDado.INTEIRO, TipoDado.INTEIRO_POSITIVO))
+                throw ErroSintatico("um intervalo percorre-se com 'inteiro' ou 'inteiro positivo'", linha, fonte, nomeArquivo)
+            val i = Identificador(nome.texto, linha)
+            return ComandoPara(
+                DeclaracaoVariavel(tipo, nome.texto, array, linha),
+                OperacaoBinaria(i, "<", ChamadaFuncao("@fim", listOf(ate), linha), linha),
+                IncrementoDecremento(i, "++", linha), corpo, linha
+            )
+        }
         return ComandoParaCada(tipo, nome.texto, array, corpo, linha)
     }
 
@@ -583,6 +752,15 @@ class Parser(
 
         consumir(TipoToken.DOIS_PONTOS, "esperado ':' seguido do tipo de retorno após os parâmetros da função (ex: funcao soma(inteiro a, inteiro b): inteiro)")
         val tipoRetorno = parsearTipo()
+        val falivel = atual().tipo == TipoToken.IDENTIFICADOR && (atual().texto == "falivel" || atual().texto == "falível")
+        if (falivel) avancar()
+
+        val exige = mutableListOf<No>()
+        val garante = mutableListOf<No>()
+        while (atual().tipo == TipoToken.IDENTIFICADOR && (atual().texto == "exige" || atual().texto == "garante")) {
+            val destino = if (avancar().texto == "exige") exige else garante
+            destino.add(parsearExpressao())
+        }
 
         // Sem '{' após o tipo de retorno: declaração externa (função de lib incluída via 'inclua',
         // sem implementação em TypeC — só registra assinatura/tipo para inferência).
@@ -590,14 +768,15 @@ class Parser(
         // no código TypeC, e NomeReal é o nome exato chamado no C gerado.
         if (verifica(TipoToken.CHAVE_ESQ)) {
             val corpo = parsearBloco()
-            return DeclaracaoFuncao(tipoRetorno, nome.texto, parametros, corpo, null, linha)
+            return DeclaracaoFuncao(tipoRetorno, nome.texto, parametros, corpo, null, linha, exige, garante, falivel = falivel)
         }
 
         val nomeReal = if (consumirSeExistir(TipoToken.IGUAL)) {
             consumir(TipoToken.IDENTIFICADOR, "esperado nome real da função após '=' (ex: funcao apelido(...): tipo = NomeRealDaLib)").texto
         } else null
+        if (falivel) throw ErroSintatico("uma função 'falivel' precisa de corpo", linha, fonte, nomeArquivo)
 
-        return DeclaracaoFuncao(tipoRetorno, nome.texto, parametros, null, nomeReal, linha)
+        return DeclaracaoFuncao(tipoRetorno, nome.texto, parametros, null, nomeReal, linha, exige, garante)
     }
 
     private fun parsearParametro(): Parametro {
@@ -610,9 +789,20 @@ class Parser(
         if (ehAlterar && verifica(TipoToken.CONST)) {
             throw ErroSintatico("'const' e 'alterar' não podem ser usados juntos no mesmo parâmetro", linha, fonte, nomeArquivo)
         }
-        val tipo = parsearTipo()
+        val ehLista = atual().tipo == TipoToken.IDENTIFICADOR && atual().texto == "lista" &&
+            (ehTokenDeTipo(proximo().tipo) || proximo().tipo == TipoToken.IDENTIFICADOR)
+        if (ehLista) avancar()
+        var tipo = parsearTipo()
+        if (ehLista) {
+            if (!ehAlterar || tipo.ehArray) throw ErroSintatico("uma lista recebe-se com 'altere' e sem '[]' (ex: altere lista octeto saida)", linha, fonte, nomeArquivo)
+            tipo = tipo.copy(ehArray = true)
+        }
         val nome = consumir(TipoToken.IDENTIFICADOR, "esperado nome do parâmetro")
-        return Parametro(tipo, nome.texto, ehAlterar, linha, ehConstante)
+        if (!tipo.ehArray && verifica(TipoToken.COLCHETE_ESQ) && proximo().tipo == TipoToken.COLCHETE_DIR) {
+            avancar(); avancar()
+            tipo = tipo.copy(ehArray = true)
+        }
+        return Parametro(tipo, nome.texto, ehAlterar, linha, ehConstante, ehLista)
     }
 
     private fun parsearStruct(): DeclaracaoStruct {
@@ -652,14 +842,18 @@ class Parser(
 
         val operadoresAtribuicao = setOf(
             TipoToken.IGUAL, TipoToken.MAIS_IGUAL, TipoToken.MENOS_IGUAL,
-            TipoToken.VEZES_IGUAL, TipoToken.DIVIDIR_IGUAL, TipoToken.RESTO_IGUAL
+            TipoToken.VEZES_IGUAL, TipoToken.DIVIDIR_IGUAL, TipoToken.RESTO_IGUAL,
+            TipoToken.BITS_IGUAL
         )
 
         return when {
             atual().tipo in operadoresAtribuicao -> {
                 val operador = avancar().texto
                 val valor = parsearExpressao()
-                Atribuicao(alvo, operador, valor, linha)
+                // 'a ^= b' é 'a = a ^ b': passa pelas mesmas regras
+                if (operador.dropLast(1) in setOf("&", "|", "^", "<<", ">>"))
+                    Atribuicao(alvo, "=", OperacaoBinaria(alvo, operador.dropLast(1), valor, linha), linha)
+                else Atribuicao(alvo, operador, valor, linha)
             }
             verifica(TipoToken.INCREMENTO) || verifica(TipoToken.DECREMENTO) -> {
                 val operador = avancar().texto
@@ -705,14 +899,32 @@ class Parser(
     }
 
     private fun parsearComparacao(): No {
-        var esquerda = parsearAdicaoSubtracao()
+        var esquerda = parsearBits()
         val operadoresComparacao = setOf(
             TipoToken.MAIOR, TipoToken.MENOR, TipoToken.MAIOR_IGUAL, TipoToken.MENOR_IGUAL
         )
         while (atual().tipo in operadoresComparacao) {
             val linha = atual().linha
             val op = avancar().texto
-            val direita = parsearAdicaoSubtracao()
+            val direita = parsearBits()
+            esquerda = OperacaoBinaria(esquerda, op, direita, linha)
+        }
+        return esquerda
+    }
+
+    // como no Rust, os bits ligam mais forte que as comparações: 'a & b != 0' é '(a & b) != 0'
+    private val niveisBits = listOf(
+        setOf(TipoToken.OU_BIT), setOf(TipoToken.XOR_BIT), setOf(TipoToken.E_BIT),
+        setOf(TipoToken.DESLOCA_ESQ, TipoToken.DESLOCA_DIR)
+    )
+
+    private fun parsearBits(nivel: Int = 0): No {
+        if (nivel == niveisBits.size) return parsearAdicaoSubtracao()
+        var esquerda = parsearBits(nivel + 1)
+        while (atual().tipo in niveisBits[nivel]) {
+            val linha = atual().linha
+            val op = avancar().texto
+            val direita = parsearBits(nivel + 1)
             esquerda = OperacaoBinaria(esquerda, op, direita, linha)
         }
         return esquerda
@@ -742,7 +954,7 @@ class Parser(
     }
 
     private fun parsearUnario(): No {
-        if (verifica(TipoToken.NEGACAO) || verifica(TipoToken.MENOS)) {
+        if (verifica(TipoToken.NEGACAO) || verifica(TipoToken.MENOS) || verifica(TipoToken.NAO_BIT)) {
             val linha = atual().linha
             val op = avancar().texto
             val operando = parsearUnario()
@@ -760,14 +972,25 @@ class Parser(
                     val linha = atual().linha
                     avancar()
                     val indice = parsearExpressao()
+                    val ate = if (consumirSeExistir(TipoToken.INTERVALO)) parsearExpressao() else null
                     consumir(TipoToken.COLCHETE_DIR, "esperado ']' para fechar acesso a índice")
-                    AcessoIndice(expressao, indice, linha)
+                    if (ate == null) AcessoIndice(expressao, indice, linha)
+                    else ChamadaFuncao("@fatia", listOf(expressao, indice, ate), linha)
                 }
                 verifica(TipoToken.PONTO) -> {
                     val linha = atual().linha
                     avancar()
                     val campo = consumir(TipoToken.IDENTIFICADOR, "esperado nome do campo após '.'")
-                    AcessoCampo(expressao, campo.texto, linha)
+                    if (verifica(TipoToken.PARENTESE_ESQ)) {
+                        avancar()
+                        val argumentos = mutableListOf(expressao)
+                        if (!verifica(TipoToken.PARENTESE_DIR)) {
+                            argumentos.add(parsearExpressao())
+                            while (consumirSeExistir(TipoToken.VIRGULA)) argumentos.add(parsearExpressao())
+                        }
+                        consumir(TipoToken.PARENTESE_DIR, "esperado ')' para fechar a chamada do método")
+                        ChamadaFuncao("." + campo.texto, argumentos, linha)
+                    } else AcessoCampo(expressao, campo.texto, linha)
                 }
                 else -> return expressao
             }
@@ -776,8 +999,19 @@ class Parser(
 
     private fun parsearPrimario(): No {
         val token = atual()
+        if (token.tipo == TipoToken.IDENTIFICADOR && token.texto == "tente" &&
+            proximo().tipo == TipoToken.IDENTIFICADOR && proximo().linha == token.linha
+        ) return parsearTente()
         return when (token.tipo) {
             TipoToken.NUMERO_INTEIRO -> { avancar(); Numero(token.texto, TipoDado.INTEIRO, token.linha) }
+            TipoToken.NUMERO_HEX -> {
+                avancar()
+                val valor = token.texto.drop(2).toLongOrNull(16)
+                if (valor == null || valor > 0xFFFFFFFFL) throw ErroSintatico(
+                    "'${token.texto}' não é um número hexadecimal de até 32 bits", token.linha, fonte, nomeArquivo
+                )
+                Numero(valor.toString(), TipoDado.INTEIRO, token.linha, token.texto)
+            }
             TipoToken.NUMERO_DECIMAL -> { avancar(); Numero(token.texto, TipoDado.DUPLO, token.linha) }
             TipoToken.TEXTO -> { avancar(); Texto(token.texto, token.linha) }
             TipoToken.CARACTERE -> { avancar(); Caractere(token.texto[0], token.linha) }
