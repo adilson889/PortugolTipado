@@ -4,8 +4,7 @@ O PortugolTipado é feito em comunidade. Há várias maneiras de ajudar, mesmo s
 
 ## Sem programar
 
-- **Publica projetos** na aba Projetos, para outros aprenderem com eles.
-- **Conta a tua experiência**: usa **Enviar feedback** na aba Mais para dizer o que gostaste e o que falhou.
+- **Conta a tua experiência**: abre uma [issue](https://github.com/adilson889/PortugolTipado/issues) a dizer o que gostaste e o que falhou.
 - **Divulga** o projeto a colegas e professores, e deixa uma estrela no GitHub.
 
 ## Ajudar com conteúdo
@@ -15,7 +14,7 @@ O PortugolTipado é feito em comunidade. Há várias maneiras de ajudar, mesmo s
 
 ## Ajudar com código
 
-O motor, o transpilador e a app estão abertos no GitHub. Podes abrir uma *issue* a descrever um erro ou uma ideia, ou propor uma melhoria com um *pull request*.
+O motor, o transpilador, a extensão para VS Code e o plugin para o CodeAssist estão abertos no GitHub. Podes abrir uma *issue* a descrever um erro ou uma ideia, ou propor uma melhoria com um *pull request*.
 
 - [Código do PortugolTipado](https://github.com/adilson889/PortugolTipado)
 
