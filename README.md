@@ -1,8 +1,61 @@
+<div align="center">
+
 # PortugolTipado
 
 **Programa em português, compila para C, e os erros mais perigosos do C ficam pelo caminho.**
 
+[![VS Code](https://img.shields.io/badge/VS_Code-Marketplace-007ACC?style=for-the-badge)](https://marketplace.visualstudio.com/items?itemName=adilson889.portugoltipado)
+[![CodeAssist](https://img.shields.io/badge/CodeAssist-Plugin_Android-3DDC84?style=for-the-badge)](https://github.com/adilson889/PortugolTipado/releases/download/plugin-dev/portugol-plugin.apk)
+[![Licença](https://img.shields.io/badge/Licen%C3%A7a-GPL_v3.0-blue?style=for-the-badge)](LICENSE)
+
+[Instalar](#instalar) · [Exemplo](#exemplo) · [Linha de comandos](#linha-de-comandos) · [Documentação](#documentação) · [Contribuir](doc/mais/contribuir.md)
+
+</div>
+
 PortugolTipado é uma linguagem fortemente tipada que gera C legível, para correr onde houver um compilador de C.
+
+## Instalar
+
+Escolha onde quer programar e abra a secção correspondente.
+
+<details open>
+<summary><b>VS Code</b></summary>
+
+<br>
+
+Cores, erros ao abrir e ao guardar, **Gerar C** e **Executar** para ficheiros `.port`.
+
+1. Abra o Quick Open (`Ctrl+P`).
+2. Execute `ext install adilson889.portugoltipado`.
+
+Também pode instalar a partir do [Marketplace](https://marketplace.visualstudio.com/items?itemName=adilson889.portugoltipado) ou do [ficheiro VSIX](https://github.com/adilson889/PortugolTipado/releases/download/vscode-dev/portugoltipado.vsix) (versão de testes).
+
+Precisa de Java 17 ou superior. Para executar, precisa também de `gcc`. [Mais detalhes](extensao-vscode/README.md).
+
+</details>
+
+<details>
+<summary><b>CodeAssist (Android)</b></summary>
+
+<br>
+
+Cores, erros ao escrever, execução e geração de C no telemóvel.
+
+1. Descarregue o [portugol-plugin.apk](https://github.com/adilson889/PortugolTipado/releases/download/plugin-dev/portugol-plugin.apk) e instale-o.
+2. No [CodeAssist](https://github.com/tyron12233/CodeAssist), active-o em **Plugins**.
+
+Para actualizar, desinstale primeiro a versão anterior. [Mais detalhes](plugin/README.md).
+
+</details>
+
+<details>
+<summary><b>Linha de comandos</b></summary>
+
+<br>
+
+Compile o motor a partir do código-fonte, seguindo os passos em [Linha de comandos](#linha-de-comandos).
+
+</details>
 
 ## O que evita
 
@@ -51,7 +104,7 @@ Programa completo: [exemplos/destaque/pacotes.port](exemplos/destaque/pacotes.po
 
 Para algo maior, há uma [zlib escrita na linguagem](exemplos/zlib/zlib.port) que lê dados da zlib original (Huffman dinâmico ainda por fazer).
 
-## Começar
+## Linha de comandos
 
 Precisa de Java 17, Gradle e `gcc`.
 
@@ -63,11 +116,6 @@ gcc pacotes.c -o pacotes -lm
 ```
 
 A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e textos. Programas com `inclua graficos` precisam de SDL2 e SDL2_ttf.
-
-## Editores
-
-- [Plugin para o CodeAssist](plugin/README.md) (Android)
-- [Extensão para VS Code](extensao-vscode/README.md)
 
 ## Documentação
 
@@ -85,4 +133,4 @@ A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e t
 
 ## Licença
 
-GPL v3.0
+Distribuído sob a licença [GPL v3.0](LICENSE).
