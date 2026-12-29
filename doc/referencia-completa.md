@@ -231,6 +231,16 @@ inicio() {
 
 Um tipo opaco é um ponteiro no C (`FILE*`). Só se guarda, passa a funções e testa com `existe`. Não tem contas, não se escreve nem se lê, e ainda não pode ser array nem campo de estrutura.
 
+Um `.declare.port` (ou o próprio programa) também pode incluir um ficheiro `.c` teu. O conteúdo é copiado para o C gerado:
+
+```
+inclua "x.c"
+
+funcao saudar(texto nome): vazio
+```
+
+O validador confere as chamadas pela declaração, mas não verifica o código C. O interpretador não executa C.
+
 Erros:
 
 - `um ficheiro '.declare.port' só declara funções de biblioteca: não pode ter 'inicio'`

@@ -53,7 +53,8 @@ class Transpilador(
     private val nomeArquivo: String = "programa",
     /** Decide como o texto é guardado em C (arrays fixos) e gera os blocos de leitura inline. */
     private val memoria: MemoryManager = MemoryManager(),
-    private val tipagemSegura: Boolean = false
+    private val tipagemSegura: Boolean = false,
+    private val codigoC: String = ""
 ) {
 
     // Nome da variável -> Tipo (escopo simples, achatado; suficiente para
@@ -356,6 +357,7 @@ class Transpilador(
             for (linha in extras) sbC.append(linha).append("\n")
             sbC.append("\n")
             sbC.append(auxiliares)
+            if (codigoC.isNotEmpty()) sbC.append(codigoC).append("\n")
             val ocultas = programa.declaracoesGlobais.filter { it is DeclaracaoFuncao && it.corpo != null && it.oculta }
             for (decl in ocultas) sbC.append(prototipo(decl as DeclaracaoFuncao)).append("\n")
             if (ocultas.isNotEmpty()) sbC.append("\n")
@@ -364,6 +366,7 @@ class Transpilador(
             for (linha in extras) sbC.append(linha).append("\n")
             if (includesH.isNotEmpty() || extras.isNotEmpty()) sbC.append("\n")
             sbC.append(auxiliares)
+            if (codigoC.isNotEmpty()) sbC.append(codigoC).append("\n")
 
             for (decl in enums.values) sbC.append(transpilarEnum(decl)).append("\n")
             for (decl in programa.declaracoesGlobais) sbC.append(tabela(decl))

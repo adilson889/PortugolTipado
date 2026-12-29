@@ -1,7 +1,7 @@
 [plugin]
 id = "co.adilson889.portugol"
 name = "PortugolTipado"
-version = "0.3.1"
+version = "0.4.0"
 apiVersion = 4
 description = "Ficheiros .port: cores, erros do validador no editor e execução na consola."
 entryPoints = ["co.adilson889.portugol.plugin.PortugolPlugin"]

@@ -13,7 +13,8 @@ import java.io.File
 class ResultadoResolucao(
     val programa: Programa,
     val modulos: List<Programa>,
-    val requisitos: List<String>
+    val requisitos: List<String>,
+    val codigoC: String = ""
 )
 
 class Pacote(
@@ -44,14 +45,18 @@ class Resolvedor(private val pastaPacotes: File?) {
         carregados.clear()
         pilha.clear()
         requisitos.clear()
+        ficheirosC.clear()
         val principal = resolverIncludes(programa, fonte, ficheiro.absoluteFile.parentFile)
-        return ResultadoResolucao(principal, carregados.values.toList(), requisitos.toList())
+        return ResultadoResolucao(principal, carregados.values.toList(), requisitos.toList(),
+            ficheirosC.values.joinToString("\n"))
     }
 
     private fun resolverIncludes(programa: Programa, fonte: String, pasta: File?): Programa {
         val novos = ArrayList<Inclua>()
         for (inc in programa.includes) {
-            if (inc.ehArquivoLocal) {
+            if (inc.ehArquivoLocal && inc.nomeLib.endsWith(".c")) {
+                carregarC(inc, fonte, pasta)
+            } else if (inc.ehArquivoLocal) {
                 carregarLocal(inc, fonte, pasta)
                 novos.add(inc)
             } else if (ehBibliotecaPadrao(inc.nomeLib)) {
@@ -68,6 +73,20 @@ class Resolvedor(private val pastaPacotes: File?) {
         }
         return Programa(novos, programa.declaracoesGlobais, programa.inicio, programa.linha)
     }
+
+    private fun carregarC(inc: Inclua, fonteQuemInclui: String, pasta: File?) {
+        val ficheiro = File(pasta, inc.nomeLib)
+        if (!ficheiro.isFile) {
+            throw ErroTypeC(
+                "ficheiro C '${inc.nomeLib}' não encontrado (procurei '${ficheiro.path}')",
+                inc.linha, extrairLinha(fonteQuemInclui, inc.linha), inc.nomeLib
+            )
+        }
+        ficheirosC[ficheiro.canonicalPath] =
+            "/* --- ${ficheiro.name} --- */\n" + ficheiro.readText().trimEnd() + "\n"
+    }
+
+    private val ficheirosC = LinkedHashMap<String, String>()
 
     private fun carregarLocal(inc: Inclua, fonteQuemInclui: String, pasta: File?) {
         val nome = inc.nomeLib

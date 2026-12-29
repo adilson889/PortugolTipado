@@ -96,6 +96,7 @@ private class Executar(
             val resolucao = Resolvedor(File(ficheiro.absoluteFile.parentFile, "pacotes"))
                 .resolver(programa, texto, ficheiro)
             Validador(texto).validar(resolucao.programa, resolucao.modulos)
+            if (resolucao.codigoC.isNotEmpty()) error("Este programa usa código C, que o Run não executa. Use 'Gerar C'.")
             val entrada = object : FonteEntrada {
                 override suspend fun pedirValor(promptLinha: Int): String =
                     leitor?.readLine() ?: error("Faltam dados de entrada na linha $promptLinha.")
@@ -145,7 +146,7 @@ private class GerarC(
                 val resolucao = Resolvedor(File(ficheiro.absoluteFile.parentFile, "pacotes"))
                     .resolver(programa, texto, ficheiro)
                 Validador(texto).validar(resolucao.programa, resolucao.modulos)
-                val codigo = Transpilador(tipagemSegura = false)
+                val codigo = Transpilador(tipagemSegura = false, codigoC = resolucao.codigoC)
                     .transpilarUnico(resolucao.programa, resolucao.modulos)
                 val requisitos =
                     if (resolucao.requisitos.isEmpty()) ""
