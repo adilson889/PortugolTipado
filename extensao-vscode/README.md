@@ -6,4 +6,4 @@ Precisa de Java 17 ou superior. Para executar, precisa também de `gcc`.
 
 ## Instalar
 
-Descarregue o [portugoltipado.vsix](https://github.com/adilson889/PortugolTipado/releases/download/vscode-dev/portugoltipado.vsix) e, no VS Code, escolha **Extensões > ... > Instalar a partir de VSIX**.
+No VS Code, abra o Quick Open (`Ctrl+P`) e execute `ext install adilson889.portugoltipado`, ou instale pelo [Marketplace](https://marketplace.visualstudio.com/items?itemName=adilson889.portugoltipado).
