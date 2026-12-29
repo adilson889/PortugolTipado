@@ -30,7 +30,7 @@ class PortugolUiPlugin : UiPlugin {
             "inteiro real duplo texto caractere logico vazio tempo longo curto positivo octeto " +
                 "inicio inclua funcao retorne altere estrutura const se senao enquanto faca para cada em " +
                 "pare continue escolha caso casocontrario escreva leia verdadeiro falso " +
-                "enumere adie implemente oculte falivel falhe tente teste confirme lista conserve exige"
+                "enumere adie implemente oculte falivel falhe tente teste confirme lista conserve exige garante"
             ).split(" ").toSet()
     }
 }
