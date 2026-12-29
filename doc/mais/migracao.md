@@ -57,10 +57,10 @@ real media = 9.5
 - Os ficheiros em PortugolTipado usam a extensão **`.port`**.
 - Os ficheiros em Portugol usam **`.por`**.
 
-Durante a migração, um projeto pode ter os dois tipos de ficheiro ao mesmo tempo. Na página de um projeto do Explorar, a barra de linguagens mostra a proporção de cada um.
+Durante a migração, um projeto pode ter os dois tipos de ficheiro ao mesmo tempo.
 
 ## Dicas
 
 - Migra **um ficheiro de cada vez** e testa a cada passo, em vez de mudar tudo de uma vez.
 - Se um comando gráfico deixou de funcionar, confirma primeiro se ainda tem o prefixo `g.` ou o nome antigo.
-- Precisas de ajuda? Usa **Enviar feedback**, na aba Mais, e conta-nos o que travou a tua migração.
+- Precisas de ajuda? Abre uma [issue](https://github.com/adilson889/PortugolTipado/issues) e conta-nos o que travou a tua migração.
