@@ -506,7 +506,8 @@ class Transpilador(
         is Texto -> Tipo(TipoDado.TEXTO)
         is Caractere -> Tipo(TipoDado.CARACTERE)
         is Logico -> Tipo(TipoDado.LOGICO)
-        is Identificador -> tiposVariaveis[expressao.nome] ?: Tipo(TipoDado.INTEIRO)
+        is Identificador -> tiposVariaveis[expressao.nome]
+            ?: Tipo(if (expressao.nome in constantesTraduzidas) TipoDado.REAL else TipoDado.INTEIRO)
         is AcessoIndice -> {
             // copy() preserva nomeStruct (ex: turma[i] continua sendo 'Aluno', então
             // turma[i].nome acha o campo certo e ganha %s, não %d)
