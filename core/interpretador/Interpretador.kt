@@ -505,8 +505,8 @@ class Interpretador(
             is Logico -> Valor.Logico(expressao.valor)
             is Identificador -> when {
                 expressao.nome in valoresEnum -> Valor.Inteiro(valoresEnum.getValue(expressao.nome))
-                expressao.nome == "PI" -> Valor.Decimal(PI)
-                expressao.nome == "E" -> Valor.Decimal(E)
+                expressao.nome == "PI" && ambiente.caixaDe("PI") == null -> Valor.Decimal(PI)
+                expressao.nome == "E" && ambiente.caixaDe("E") == null -> Valor.Decimal(E)
                 // Constantes de LibGraficos (TECLA_ESC etc.) so existem como Long no Kotlin
                 // do lado da biblioteca -- nao sao variaveis do Ambiente, resolvidas aqui direto.
                 LibGraficos.ehConstante(expressao.nome) ->

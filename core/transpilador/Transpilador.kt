@@ -581,6 +581,7 @@ class Transpilador(
     private fun transpilarFuncao(funcao: DeclaracaoFuncao): String {
         nomesBufferTexto.clear()
         textosComEscrita = detectarTextosComEscrita(funcao.corpo.orEmpty())
+        val tiposGlobais = tiposVariaveis.toMap()
         val sb = StringBuilder()
         val params = funcao.parametros.joinToString(", ") { p ->
             tiposVariaveis[p.nome] = p.tipo
@@ -619,12 +620,22 @@ class Transpilador(
         parametrosArray = emptySet()
         listasRecebidas = emptySet()
         alterarAtual = emptySet()
+        tiposVariaveis.clear()
+        tiposVariaveis.putAll(tiposGlobais)
         return sb.toString()
     }
 
     // -------------------------------------------------------------
     // Comandos
     // -------------------------------------------------------------
+
+    private fun comEscopoTipos(bloco: () -> String): String {
+        val anteriores = tiposVariaveis.toMap()
+        return bloco().also {
+            tiposVariaveis.clear()
+            tiposVariaveis.putAll(anteriores)
+        }
+    }
 
     private fun indentacao(nivel: Int): String = "    ".repeat(nivel)
 
@@ -669,8 +680,8 @@ class Transpilador(
             is ComandoEnquanto -> transpilarEnquanto(comando, nivel, parametrosAlterar)
             is ComandoFacaEnquanto -> transpilarFacaEnquanto(comando, nivel, parametrosAlterar)
             is ComandoDeclaracoes -> comando.declaracoes.joinToString("") { transpilarComando(it, nivel, parametrosAlterar) }
-            is ComandoPara -> transpilarPara(comando, nivel, parametrosAlterar)
-            is ComandoParaCada -> transpilarParaCada(comando, nivel, parametrosAlterar)
+            is ComandoPara -> comEscopoTipos { transpilarPara(comando, nivel, parametrosAlterar) }
+            is ComandoParaCada -> comEscopoTipos { transpilarParaCada(comando, nivel, parametrosAlterar) }
             is ComandoDispensar -> "$ind" + "break;\n"
             is ComandoIgnorar -> "$ind" + "continue;\n"
             is ComandoEscolher -> transpilarEscolher(comando, nivel, parametrosAlterar)
@@ -1360,7 +1371,7 @@ class Transpilador(
             when {
                 expressao.nome in listasRecebidas -> nomeLista(expressao.nome)
                 expressao.nome in parametrosAlterar -> "*${expressao.nome}"
-                expressao.nome in constantesTraduzidas -> {
+                expressao.nome in constantesTraduzidas && expressao.nome !in tiposVariaveis -> {
                     cabecalhosAutomaticos.add("math")
                     constantesTraduzidas.getValue(expressao.nome)
                 }
