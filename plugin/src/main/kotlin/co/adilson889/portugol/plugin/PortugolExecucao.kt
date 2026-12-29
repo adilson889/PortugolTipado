@@ -68,7 +68,7 @@ private class Executar(
     override val outputs: TaskOutputs get() = TaskOutputsImpl()
 
     override suspend fun execute(ctx: TaskContext): TaskResult {
-        val io: ProgramIo = consola.io
+        val io: ProgramIo = consola.io ?: return TaskResult.Failed("Este CodeAssist não tem consola de execução.")
         io.started()
         val leitor = io.stdin?.bufferedReader()
         var escrito = 0
