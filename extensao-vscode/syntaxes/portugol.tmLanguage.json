@@ -1,0 +1,14 @@
+{
+  "scopeName": "source.portugol",
+  "patterns": [
+    { "name": "comment.line.double-slash.portugol", "match": "//.*$" },
+    { "name": "comment.block.portugol", "begin": "/\\*", "end": "\\*/" },
+    { "name": "string.quoted.double.portugol", "begin": "\"", "end": "\"|$", "patterns": [{ "name": "constant.character.escape.portugol", "match": "\\\\." }] },
+    { "name": "string.quoted.single.portugol", "match": "'(\\\\.|[^'\\\\])'" },
+    { "name": "constant.numeric.portugol", "match": "\\b(0x[0-9A-Fa-f]+|\\d+(\\.\\d+)?)\\b" },
+    { "name": "storage.type.portugol", "match": "\\b(inteiro|real|duplo|texto|caractere|logico|vazio|tempo|longo|curto|positivo|octeto|lista)\\b" },
+    { "name": "constant.language.portugol", "match": "\\b(verdadeiro|falso)\\b" },
+    { "name": "keyword.control.portugol", "match": "\\b(inicio|inclua|funcao|retorne|altere|estrutura|const|se|senao|enquanto|faca|para|cada|em|pare|continue|escolha|caso|casocontrario|escreva|leia|enumere|adie|implemente|oculte|falivel|falhe|tente|teste|confirme|conserve|exige|garante)\\b" },
+    { "name": "entity.name.function.portugol", "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()" }
+  ]
+}

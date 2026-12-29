@@ -1,0 +1,34 @@
+{
+  "name": "portugoltipado",
+  "displayName": "PortugolTipado",
+  "description": "Cores, erros, geração de C e execução de ficheiros .port",
+  "version": "0.1.0",
+  "publisher": "adilson889",
+  "license": "GPL-3.0-or-later",
+  "repository": { "type": "git", "url": "https://github.com/adilson889/PortugolTipado.git" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [{ "id": "portugol", "aliases": ["PortugolTipado"], "extensions": [".port"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "portugol", "scopeName": "source.portugol", "path": "./syntaxes/portugol.tmLanguage.json" }],
+    "commands": [
+      { "command": "portugol.gerarC", "title": "PortugolTipado: Gerar C" },
+      { "command": "portugol.executar", "title": "PortugolTipado: Executar" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "portugol.executar", "when": "editorLangId == portugol" },
+        { "command": "portugol.gerarC", "when": "editorLangId == portugol" }
+      ]
+    },
+    "configuration": {
+      "title": "PortugolTipado",
+      "properties": {
+        "portugol.java": { "type": "string", "default": "java", "description": "Caminho do Java (17 ou superior)" },
+        "portugol.gcc": { "type": "string", "default": "gcc", "description": "Caminho do compilador de C" }
+      }
+    }
+  }
+}

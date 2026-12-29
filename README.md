@@ -64,6 +64,11 @@ gcc pacotes.c -o pacotes -lm
 
 A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e textos. Programas com `inclua graficos` precisam de SDL2 e SDL2_ttf.
 
+## Editores
+
+- [Plugin para o CodeAssist](plugin/README.md) (Android)
+- [Extensão para VS Code](extensao-vscode/README.md)
+
 ## Documentação
 
 [Manual](doc/MANUAL.md) · [Referência completa](doc/referencia-completa.md) · [Tutoriais](doc/tutorial/) · [Índice](doc/README.md) · [Contribuir](doc/mais/contribuir.md)

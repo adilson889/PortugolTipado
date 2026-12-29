@@ -1,0 +1,32 @@
+name: Extensão VS Code
+
+on:
+  push:
+    branches: [main]
+    paths: ["extensao-vscode/**", "core/**", ".github/workflows/vscode.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vsix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10"
+      - run: gradle -p core fatJar && cp core/build/libs/port.jar extensao-vscode/port.jar
+      - run: npx --yes @vscode/vsce@3 package -o portugoltipado.vsix
+        working-directory: extensao-vscode
+      - name: Publicar VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view vscode-dev >/dev/null 2>&1 || gh release create vscode-dev --prerelease --title "Extensão VS Code (testes)" --notes "VSIX de testes."
+          gh release upload vscode-dev extensao-vscode/portugoltipado.vsix --clobber
