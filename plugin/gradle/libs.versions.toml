@@ -1,0 +1,11 @@
+[versions]
+codeassistSpi = "v3.50.0"
+kotlin = "2.4.20"
+agp = "9.2.1"
+
+[libraries]
+codeassist-plugin-bom = { module = "com.github.tyron12233.CodeAssist:plugin-bom", version.ref = "codeassistSpi" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+android-application = { id = "com.android.application", version.ref = "agp" }

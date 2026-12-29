@@ -1,0 +1,15 @@
+[plugin]
+id = "co.adilson889.portugol"
+name = "PortugolTipado"
+version = "0.1.0"
+apiVersion = 4
+description = "Ficheiros .port: cores, erros do validador no editor e execução na consola."
+entryPoints = ["co.adilson889.portugol.plugin.PortugolPlugin"]
+uiEntryPoints = ["co.adilson889.portugol.plugin.PortugolUiPlugin"]
+capabilities = [
+    "ui.editorLanguage",
+    "lang.backend",
+    "build.task",
+    "fs.read",
+]
+minHostVersion = "3.21.0"
