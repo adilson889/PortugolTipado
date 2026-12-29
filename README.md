@@ -39,6 +39,8 @@ Precisa de Java 17 ou superior. Para executar, precisa também de `gcc`. [Mais d
 
 Cores, erros ao escrever, execução e geração de C no telemóvel.
 
+![Plugin PortugolTipado no CodeAssist a correr o exemplo da zlib](doc/imagens/codeassist.jpg)
+
 1. Descarregue o [portugol-plugin.apk](https://github.com/adilson889/PortugolTipado/releases/download/plugin-dev/portugol-plugin.apk) e instale-o.
 2. No [CodeAssist](https://github.com/tyron12233/CodeAssist), active-o em **Plugins**.
 
