@@ -8,8 +8,6 @@
 [![CodeAssist](https://img.shields.io/badge/CodeAssist-Plugin_Android-3DDC84?style=for-the-badge)](https://github.com/adilson889/PortugolTipado/releases/download/plugin-dev/portugol-plugin.apk)
 [![Licença](https://img.shields.io/badge/Licen%C3%A7a-GPL_v3.0-blue?style=for-the-badge)](LICENSE)
 
-[Instalar](#instalar) · [Exemplo](#exemplo) · [Linha de comandos](#linha-de-comandos) · [Documentação](#documentação) · [Contribuir](doc/mais/contribuir.md)
-
 </div>
 
 PortugolTipado é uma linguagem fortemente tipada que gera C legível, para correr onde houver um compilador de C.
@@ -53,7 +51,16 @@ Para actualizar, desinstale primeiro a versão anterior. [Mais detalhes](plugin/
 
 <br>
 
-Compile o motor a partir do código-fonte, seguindo os passos em [Linha de comandos](#linha-de-comandos).
+Precisa de Java 17, Gradle e `gcc`.
+
+```sh
+cd core && gradle fatJar
+java -jar build/libs/port.jar -o pacotes.c ../exemplos/destaque/pacotes.port
+gcc pacotes.c -o pacotes -lm
+./pacotes
+```
+
+A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e textos. Programas com `inclua graficos` precisam de SDL2 e SDL2_ttf.
 
 </details>
 
@@ -103,19 +110,6 @@ recusado: o tamanho anunciado é maior do que os dados
 Programa completo: [exemplos/destaque/pacotes.port](exemplos/destaque/pacotes.port).
 
 Para algo maior, há uma [zlib escrita na linguagem](exemplos/zlib/zlib.port) que lê dados da zlib original (Huffman dinâmico ainda por fazer).
-
-## Linha de comandos
-
-Precisa de Java 17, Gradle e `gcc`.
-
-```sh
-cd core && gradle fatJar
-java -jar build/libs/port.jar -o pacotes.c ../exemplos/destaque/pacotes.port
-gcc pacotes.c -o pacotes -lm
-./pacotes
-```
-
-A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e textos. Programas com `inclua graficos` precisam de SDL2 e SDL2_ttf.
 
 ## Documentação
 
