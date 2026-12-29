@@ -11,12 +11,17 @@ android {
         applicationId = "co.adilson889.portugol.plugin"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
         getByName("debug") { isMinifyEnabled = false }
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles("proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {
@@ -38,6 +43,7 @@ dependencies {
     compileOnly("com.github.tyron12233.CodeAssist:build-api")
     compileOnly("com.github.tyron12233.CodeAssist:language-api")
     compileOnly("com.github.tyron12233.CodeAssist:analysis-api")
+    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.4.20")
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     compileOnly("androidx.compose.runtime:runtime:1.11.2")
     compileOnly("androidx.compose.ui:ui:1.11.2")

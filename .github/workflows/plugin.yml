@@ -25,11 +25,11 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
-      - run: ./gradlew assembleDebug --console=plain
+      - run: ./gradlew assembleRelease --console=plain
       - name: Publicar APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/outputs/apk/debug/*-debug.apk portugol-plugin.apk
+          cp build/outputs/apk/release/*-release.apk portugol-plugin.apk
           gh release view plugin-dev >/dev/null 2>&1 || gh release create plugin-dev --prerelease --title "Plugin CodeAssist (testes)" --notes "APK de testes do plugin."
           gh release upload plugin-dev portugol-plugin.apk --clobber

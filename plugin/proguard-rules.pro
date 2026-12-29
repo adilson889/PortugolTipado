@@ -1,0 +1,4 @@
+-dontobfuscate
+-keepattributes *
+-keep class co.adilson889.portugol.** { *; }
+-dontwarn **

@@ -97,6 +97,23 @@ class Transpilador(
     private var parametrosArray = setOf<String>() // o tamanho de cada um chega em '<nome>_tamanho'
     private var listasRecebidas = setOf<String>() // chegam por ponteiro: no C usam-se como '(*nome)'
 
+    private fun semParenteses(c: String): String {
+        if (!c.startsWith("(") || !c.endsWith(")")) return c
+        var nivel = 0
+        var aspas: Char? = null
+        var i = 0
+        while (i < c.length) {
+            val x = c[i]
+            if (aspas != null) {
+                if (x == '\\') i++ else if (x == aspas) aspas = null
+            } else if (x == '"' || x == '\'') aspas = x
+            else if (x == '(') nivel++
+            else if (x == ')' && --nivel == 0 && i != c.lastIndex) return c
+            i++
+        }
+        return c.substring(1, c.length - 1)
+    }
+
     private fun nomeLista(v: String) = if (v in listasRecebidas) "(*$v)" else v
     private fun tamanhoLista(v: String, campo: String = "tamanho") =
         if (v in listasRecebidas) "(*${v}_$campo)" else "${v}_$campo"
@@ -842,7 +859,7 @@ class Transpilador(
     private fun transpilarSe(cmd: ComandoSe, nivel: Int, parametrosAlterar: Set<String>): String {
         val ind = indentacao(nivel)
         val sb = StringBuilder()
-        sb.append("$ind" + "if (${transpilarExpressao(cmd.condicao, parametrosAlterar)}) {\n")
+        sb.append("$ind" + "if (${semParenteses(transpilarExpressao(cmd.condicao, parametrosAlterar))}) {\n")
         sb.append(transpilarComandosComEscopoTexto(cmd.entao, nivel + 1, parametrosAlterar))
         sb.append("$ind}")
 
@@ -865,7 +882,7 @@ class Transpilador(
     private fun transpilarEnquanto(cmd: ComandoEnquanto, nivel: Int, parametrosAlterar: Set<String>): String {
         val ind = indentacao(nivel)
         val sb = StringBuilder()
-        sb.append("$ind" + "while (${transpilarExpressao(cmd.condicao, parametrosAlterar)}) {\n")
+        sb.append("$ind" + "while (${semParenteses(transpilarExpressao(cmd.condicao, parametrosAlterar))}) {\n")
         sb.append(transpilarComandosComEscopoTexto(cmd.corpo, nivel + 1, parametrosAlterar))
         sb.append("$ind}\n")
         return sb.toString()
