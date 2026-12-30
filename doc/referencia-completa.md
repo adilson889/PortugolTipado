@@ -991,7 +991,7 @@ v.acrescente(10)
 escreva(tamanho_de(v), " ", v[0], "\n")
 ```
 
-Começa vazia, os índices são verificados e passa-se a um parâmetro array como qualquer outro. Só guarda números, caracteres ou lógicos. Para outra função acrescentar, recebe-a com `altere lista`:
+Começa vazia, os índices são verificados e passa-se a um parâmetro array como qualquer outro. Guarda números, caracteres, lógicos ou estruturas. A estrutura entra por cópia; os textos dos campos não são copiados, por isso têm de viver tanto como a lista. Para acrescentar uma estrutura, declara-a primeiro numa variável (`Aluno a = {"Ana", 17}` e depois `turma.acrescente(a)`). Para outra função acrescentar, recebe-a com `altere lista`:
 
 ```portugol
 funcao junte_um(altere lista octeto v, octeto x): vazio {

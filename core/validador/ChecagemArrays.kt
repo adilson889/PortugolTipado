@@ -172,8 +172,8 @@ class ChecagemArrays(private val fonte: String) {
         val lista = chamada.nome == "@lista"
         if (!lista && (chamada.nome != "aloque" || chamada.argumentos.size != 1))
             erro(no.linha, "um array pede-se com 'aloque(quantos)', que já começa a zeros")
-        if (t.ehArray2D || t.tamanhoFixo != null || t.nomeStruct != null || t.base in elementos || no.ehConstante)
-            erro(no.linha, if (lista) "uma lista só guarda números, caracteres ou lógicos" else "'aloque' só cria arrays simples de números, caracteres ou lógicos (ex: inteiro v[] = aloque(n))")
+        if (t.ehArray2D || t.tamanhoFixo != null || (!lista && t.nomeStruct != null) || (t.nomeStruct == null && t.base in elementos) || no.ehConstante)
+            erro(no.linha, if (lista) "uma lista só guarda números, caracteres, lógicos ou estruturas" else "'aloque' só cria arrays simples de números, caracteres ou lógicos (ex: inteiro v[] = aloque(n))")
         if (lista) return
         ver(chamada.argumentos[0])
         if (!ehInteiro(chamada.argumentos[0])) erro(no.linha, "o tamanho em 'aloque' tem de ser 'inteiro'")
