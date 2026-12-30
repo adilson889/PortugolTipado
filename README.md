@@ -122,7 +122,13 @@ recusado: o tamanho anunciado é maior do que os dados
 
 ## Documentação
 
-[Manual](doc/MANUAL.md) · [Referência completa](doc/referencia-completa.md) · [Tutoriais](doc/tutorial/) · [Índice](doc/README.md) · [Contribuir](doc/mais/contribuir.md)
+| Página | Descrição |
+|---|---|
+| [Índice](doc/README.md) | Por onde começar e lista dos capítulos |
+| [Manual](doc/MANUAL.md) | Uma página para consulta rápida |
+| [Referência completa](doc/referencia-completa.md) | Toda a sintaxe, incluindo `lista`, `falivel` e `teste` |
+| [Tutoriais](doc/tutorial/) | Lições por tema: tipos, laços, funções, vectores e APK |
+| [Contribuir](doc/mais/contribuir.md) | Como ajudar, com ou sem código |
 
 ## Estrutura
 
