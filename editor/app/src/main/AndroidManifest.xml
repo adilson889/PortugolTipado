@@ -44,6 +44,10 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".HubActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".graficos.GraficosActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />

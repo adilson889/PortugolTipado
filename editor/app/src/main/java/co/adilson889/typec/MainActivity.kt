@@ -626,8 +626,13 @@ class MainActivity : Activity() {
         atualizarBarraAtalhos()
     }
 
+    private fun projeto(): String? = intent.getStringExtra("projeto")
+
+    private fun nomeSessao() = projeto()?.let { "sessao:$it" } ?: "sessao"
+
     private fun pastaTypeC(): File {
-        val pasta = File(getExternalFilesDir(null), "typec")
+        val base = File(getExternalFilesDir(null), "typec")
+        val pasta = projeto()?.let { File(base, it) } ?: base
         if (!pasta.exists()) pasta.mkdirs()
         return pasta
     }
@@ -1340,14 +1345,14 @@ class MainActivity : Activity() {
 
     /** Lembra o ficheiro aberto; o texto sem nome fica guardado como rascunho. */
     private fun guardarSessao() {
-        getSharedPreferences("sessao", MODE_PRIVATE).edit()
+        getSharedPreferences(nomeSessao(), MODE_PRIVATE).edit()
         .putString("arquivo", arquivoAtual)
         .putString("rascunho", if (arquivoAtual == null) editor.text.toString() else "")
         .apply()
     }
 
     private fun restaurarSessao() {
-        val sessao = getSharedPreferences("sessao", MODE_PRIVATE)
+        val sessao = getSharedPreferences(nomeSessao(), MODE_PRIVATE)
         val nome = sessao.getString("arquivo", null)
         if (nome == null) {
             val rascunho = sessao.getString("rascunho", "") ?: ""

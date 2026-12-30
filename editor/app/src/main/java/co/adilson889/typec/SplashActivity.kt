@@ -315,7 +315,7 @@ class SplashActivity : Activity() {
     private fun abrirApp() {
         if (saindo) return
         saindo = true
-        startActivity(Intent(this, MainActivity::class.java))
+        startActivity(Intent(this, HubActivity::class.java))
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
     }
