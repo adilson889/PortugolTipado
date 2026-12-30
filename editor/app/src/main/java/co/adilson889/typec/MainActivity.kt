@@ -1343,13 +1343,14 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Com o compilador instalado corre o C nativo; sem ele, ou com gráficos, usa o interpretador. */
+    /** Com o compilador instalado corre o C nativo; sem ele, ou com interface ou leia, usa o interpretador. */
     private fun executar() {
         val compilador = CompiladorNativo(this)
         val codigo = editor.text.toString()
-        val graficos = Regex("\\binclua\\s+(graficos|interface)").containsMatchIn(codigo)
+        val graficos = Regex("\\binclua\\s+graficos\\b").containsMatchIn(codigo)
+        val comInterface = Regex("\\binclua\\s+interface\\b").containsMatchIn(codigo)
         val le = Regex("\\bleia\\s*\\(").containsMatchIn(codigo)
-        if (!ehCodigoPortugol(arquivoAtual) || graficos || le || !compilador.disponivel()) {
+        if (!ehCodigoPortugol(arquivoAtual) || comInterface || le || !compilador.disponivel()) {
             rodarPreview()
             return
         }
@@ -1362,8 +1363,11 @@ class MainActivity : Activity() {
         val janela = janelaFlutuante ?: co.adilson889.typec.terminal.JanelaFlutuante(this).also { janelaFlutuante = it }
         janela.mostrarSaida("A compilar...\n")
         val pasta = arquivoAtual?.let { resolver(it)?.parentFile } ?: pastaTypeC()
+        val execucao = if (!graficos) null else co.adilson889.typec.graficos.ExecucaoGrafica(this) { parcial ->
+            runOnUiThread { janela.atualizarSaidaParcial(parcial) }
+        }
         kotlin.concurrent.thread {
-            val saida = runCatching { compilador.executar(c, pasta) }.getOrElse { "Erro ao compilar: ${it.message}" }
+            val saida = runCatching { compilador.executar(c, pasta, execucao) }.getOrElse { "Erro ao compilar: ${it.message}" }
             runOnUiThread { janela.mostrarSaida(saida) }
         }
     }

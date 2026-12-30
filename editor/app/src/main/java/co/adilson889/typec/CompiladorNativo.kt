@@ -2,6 +2,7 @@ package co.adilson889.typec
 
 import android.content.Context
 import android.os.Build
+import co.adilson889.typec.graficos.ExecucaoGrafica
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
@@ -85,7 +86,11 @@ class CompiladorNativo(private val context: Context) {
     }
 
     /** Compila e executa. Chamar fora da linha principal. */
-    fun executar(codigoC: String, pastaDoProjeto: File): String {
+    fun executar(
+        codigoC: String,
+        pastaDoProjeto: File,
+        graficos: ExecucaoGrafica? = null
+    ): String {
         val pacote = pacote() ?: return "Falta o compilador: instala o plugin NDK."
         val libs = pasta(pacote)
         val raiz = desempacotar(pacote)
@@ -95,18 +100,27 @@ class CompiladorNativo(private val context: Context) {
         val trabalho = File(context.cacheDir, "nativo").apply { mkdirs() }
         val fonte = File(trabalho, "programa.c").apply { writeText(codigoC) }
         val programa = File(trabalho, "programa").apply { delete() }
+        val extras = if (graficos == null) emptyList() else {
+            listOf("graficos.h", "graficos_editor.c").forEach { nome ->
+                context.assets.open("runtime/$nome").use { origem ->
+                    File(trabalho, nome).outputStream().use { origem.copyTo(it) }
+                }
+            }
+            listOf("-I", trabalho.path, File(trabalho, "graficos_editor.c").path)
+        }
 
         val (codigo, mensagens) = correr(
             listOf(
                 "$libs/libllvmtools.so", "clang", "--target=${alvo()}",
                 "-resource-dir", clang.path, "--sysroot", File(raiz, "sysroot").path,
                 "--ld-path=$libs/libld-gnu-lld.so", "-Wl,-z,max-page-size=16384",
-                fonte.path, "-lm", "-o", programa.path
-            ), trabalho, libs, 120
+                fonte.path
+            ) + extras + listOf("-lm", "-o", programa.path), trabalho, libs, 120
         )
         if (codigo != 0 || !programa.isFile) return "A compilação falhou:\n$mensagens"
 
         val carregador = if (Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()) "/system/bin/linker64" else "/system/bin/linker"
+        if (graficos != null) return graficos.correr(listOf(carregador, programa.path), pastaDoProjeto)
         val (saida, texto) = correr(listOf(carregador, programa.path), pastaDoProjeto, null, 30)
         return if (saida == 0) texto else "$texto\nO programa terminou com o código $saida."
     }
