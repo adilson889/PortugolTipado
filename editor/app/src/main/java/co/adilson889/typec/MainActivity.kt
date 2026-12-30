@@ -479,7 +479,7 @@ class MainActivity : Activity() {
                 copiarGerado()
             }
             "problemas" -> abrirFolhaProblemas()
-            "executar" -> rodarPreview()
+            "executar" -> executar()
         }
     }
 
@@ -1340,6 +1340,31 @@ class MainActivity : Activity() {
             e.formatar()
         } catch (e: Exception) {
             "Erro inesperado:\n${e.message}"
+        }
+    }
+
+    /** Com o compilador instalado corre o C nativo; sem ele, ou com gráficos, usa o interpretador. */
+    private fun executar() {
+        val compilador = CompiladorNativo(this)
+        val codigo = editor.text.toString()
+        val graficos = Regex("\\binclua\\s+(graficos|interface)").containsMatchIn(codigo)
+        val le = Regex("\\bleia\\s*\\(").containsMatchIn(codigo)
+        if (!ehCodigoPortugol(arquivoAtual) || graficos || le || !compilador.disponivel()) {
+            rodarPreview()
+            return
+        }
+        converter()
+        val c = codigoGeradoView.text.toString()
+        if (!c.contains("int main(")) {
+            mostrarAba(1)
+            return
+        }
+        val janela = janelaFlutuante ?: co.adilson889.typec.terminal.JanelaFlutuante(this).also { janelaFlutuante = it }
+        janela.mostrarSaida("A compilar...\n")
+        val pasta = arquivoAtual?.let { resolver(it)?.parentFile } ?: pastaTypeC()
+        kotlin.concurrent.thread {
+            val saida = runCatching { compilador.executar(c, pasta) }.getOrElse { "Erro ao compilar: ${it.message}" }
+            runOnUiThread { janela.mostrarSaida(saida) }
         }
     }
 
