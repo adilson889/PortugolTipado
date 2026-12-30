@@ -1,0 +1,31 @@
+name: Editor Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['editor/**', 'core/**', '.github/workflows/editor.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilar
+        working-directory: editor
+        run: bash gradlew :app:assembleDebug --no-daemon
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp editor/app/build/outputs/apk/debug/app-debug.apk editor-portugoltipado.apk
+          gh release view editor-dev >/dev/null 2>&1 || gh release create editor-dev --prerelease --title "Editor (teste)" --notes "APK de teste do editor"
+          gh release upload editor-dev editor-portugoltipado.apk --clobber

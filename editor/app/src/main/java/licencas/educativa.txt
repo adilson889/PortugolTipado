@@ -1,0 +1,14 @@
+# Licença educativa e não comercial
+
+*Modelo simples em português. Não é uma licença oficial.*
+
+Copyright (c) {ANO} {AUTOR}
+
+É concedida a qualquer pessoa a permissão de ver, descarregar, executar, estudar e modificar este projeto, e de partilhar cópias, modificadas ou não, desde que cumpra estas condições:
+
+1. **Uso não comercial.** O projeto não pode ser vendido, usado para obter lucro, nem incluído em produtos ou serviços comerciais sem autorização escrita do autor.
+2. **Atribuição.** Todas as cópias devem manter o nome do autor e este aviso.
+3. **Mesma licença.** As versões modificadas devem ser partilhadas com esta mesma licença.
+4. **Uso educativo.** O uso em aulas, estudo e trabalhos escolares é sempre permitido.
+
+O projeto é fornecido "tal como está", sem garantia de qualquer tipo. O autor não é responsável por danos resultantes do seu uso.

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Aviso de atualização</title>
+<style>
+:root {
+  --bg2: #FFFFFF; --bg3: #E9EEF6; --border: #E0E3E7;
+  --text: #1F1F1F; --muted: #5F6368;
+  --azul: #0B57D0; --azul2: #0A4DB8; --azul3: #0B57D0;
+  --verde: #188038;
+}
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
+html, body {
+  margin:0; padding:0; background:transparent; color:var(--text);
+  font-family:-apple-system, Roboto, Arial, sans-serif;
+  overflow:hidden;
+}
+button { font-family:inherit; cursor:pointer; border:none; background:none; color:inherit; padding:0; }
+svg { display:block; }
+
+#cartao {
+  background:#F2F6FC;
+  border-radius:24px;
+  padding:28px 24px 16px;
+  margin:0;
+  box-shadow:0 8px 28px rgba(0,0,0,0.18);
+  display:flex;
+  flex-direction:column;
+  animation:entra .32s cubic-bezier(.2,.9,.25,1) both;
+}
+@keyframes entra { from { opacity:0; transform:scale(.94) translateY(12px); } to { opacity:1; transform:none; } }
+
+#icone {
+  width:88px; height:88px;
+  border-radius:24px;
+  background:linear-gradient(135deg, #0B57D0 0%, #0A4DB8 100%);
+  display:flex; align-items:center; justify-content:center;
+  margin:0 auto 20px;
+  box-shadow:0 6px 18px rgba(11,87,208,0.30);
+  overflow:hidden;
+}
+#icone img {
+  width:100%; height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+#titulo {
+  font-size:21px;
+  font-weight:700;
+  text-align:center;
+  letter-spacing:-.3px;
+  margin-bottom:8px;
+}
+#centro-versao { text-align:center; }
+#versao {
+  display:inline-block;
+  background:var(--azul);
+  color:#fff;
+  padding:3px 12px;
+  border-radius:12px;
+  font-size:13px;
+  font-weight:600;
+  margin-bottom:14px;
+}
+#mensagem {
+  font-size:15px;
+  line-height:1.5;
+  color:#444746;
+  text-align:center;
+  margin-bottom:6px;
+}
+#obrigatoria {
+  display:none;
+  background:#FCE8E6;
+  color:#B3261E;
+  padding:10px 14px;
+  border-radius:12px;
+  font-size:13px;
+  line-height:1.45;
+  text-align:center;
+  margin:14px 0 4px;
+}
+#obrigatoria.ativa { display:block; }
+
+#botoes {
+  display:flex;
+  gap:8px;
+  margin-top:22px;
+  padding-top:14px;
+  border-top:1px solid var(--border);
+}
+.btn {
+  flex:1;
+  padding:13px 16px;
+  border-radius:14px;
+  font-size:15px;
+  font-weight:700;
+  transition:opacity .15s, background .15s;
+  text-align:center;
+}
+.btn:active { opacity:.75; }
+.btn.secundario {
+  background:var(--bg3);
+  color:var(--muted);
+}
+.btn.primario {
+  background:var(--azul);
+  color:#fff;
+}
+/* Modo escuro */
+:root { --bg3:#333337; --border:#3C3C3C; --text:#E6E6E6; --muted:#8B8B93; color-scheme:dark; }
+#cartao { background:#252526; border:1px solid var(--border); }
+#mensagem { color:#C4C7C5; }
+#obrigatoria { background:#2A0F0D; color:#F2B8B5; }
+</style>
+</head>
+<body>
+<div id="cartao">
+  <div id="icone">
+    <img src="file:///android_res/drawable/ic_port.png" alt="PortugolTipado">
+  </div>
+
+  <div id="titulo">Nova versão disponível</div>
+  <div id="centro-versao"><span id="versao">v?</span></div>
+  <div id="mensagem">Está pronta para instalar.</div>
+
+  <div id="obrigatoria">Esta atualização é obrigatória para continuar a usar o aplicativo.</div>
+
+  <div id="botoes">
+    <button class="btn secundario" id="btnMaisTarde">MAIS TARDE</button>
+    <button class="btn primario" id="btnInstalar">INSTALAR</button>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+function acao(nome, arg) {
+  if (window.AtualizadorAviso) window.AtualizadorAviso.acao(nome, JSON.stringify(arg || {}));
+}
+
+window.definirDados = function (json) {
+  try {
+    var d = typeof json === 'string' ? JSON.parse(json) : json;
+    document.getElementById('versao').textContent = 'v' + (d.versionName || '?');
+    if (d.obrigatoria) {
+      document.getElementById('obrigatoria').classList.add('ativa');
+      document.getElementById('btnMaisTarde').style.display = 'none';
+    }
+  } catch (e) { }
+};
+
+document.getElementById('btnInstalar').onclick = function () {
+  acao('instalar', {});
+};
+document.getElementById('btnMaisTarde').onclick = function () {
+  acao('mais_tarde', {});
+};
+
+})();
+</script>
+</body>
+</html>

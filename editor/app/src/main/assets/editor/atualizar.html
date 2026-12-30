@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Atualização</title>
+<style>
+:root {
+  --bg: #F6F8FC; --bg2: #FFFFFF; --bg3: #E9EEF6; --border: #E0E3E7;
+  --text: #1F1F1F; --muted: #5F6368;
+  --azul: #0B57D0; --azul2: #0A4DB8; --azul3: #0B57D0;
+  --verde: #188038; --vermelho: #B3261E; --amarelo: #F9AB00;
+}
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+::-webkit-scrollbar { display:none; }
+html, body {
+  margin:0; padding:0; height:100%; background:var(--bg); color:var(--text);
+  font-family:-apple-system, Roboto, Arial, sans-serif;
+  overflow:hidden; overscroll-behavior:none;
+}
+button { font-family:inherit; cursor:pointer; border:none; background:none; color:inherit; padding:0; }
+svg { display:block; }
+#raiz { display:flex; flex-direction:column; height:100%; }
+.oculto { display:none !important; }
+
+#cabecalho { display:flex; align-items:center; gap:10px; padding:14px 16px 8px; flex-shrink:0; }
+#titulo { flex:1; min-width:0; font-size:24px; font-weight:700; letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.btn-redondo { width:46px; height:46px; flex-shrink:0; border-radius:50%; background:var(--bg3); color:var(--text); padding:11px; transition:background .15s; }
+.btn-redondo:active { background:#C2E7FF; }
+.btn-redondo svg { width:100%; height:100%; }
+
+#selo { display:flex; align-items:center; gap:10px; padding:0 16px 14px; flex-shrink:0; }
+.tag { display:inline-block; padding:5px 14px; border-radius:14px; background:var(--azul); color:#fff; font-size:14px; font-weight:700; }
+.tag.amarelo { background:var(--amarelo); color:#1F1F1F; }
+.tag.vermelho { background:var(--vermelho); color:#fff; }
+
+#obrigatoria { display:none; margin:0 16px 12px; padding:12px 16px; border-radius:16px; background:#FCE8E6; color:#B3261E; font-size:14px; line-height:1.45; flex-shrink:0; }
+#obrigatoria.ativa { display:block; }
+
+#conteudo { flex:1; overflow-y:auto; overflow-x:hidden; padding:2px 0 16px; -webkit-overflow-scrolling:touch; }
+
+#changelog { padding:0 20px 24px; font-size:15px; line-height:1.6; }
+#changelog h1 { font-size:22px; margin:8px 0 10px; color:var(--azul3); }
+#changelog h2 { font-size:18px; margin:20px 0 8px; }
+#changelog h3 { font-size:16px; margin:18px 0 6px; }
+#changelog p { margin:0 0 12px; color:#444746; }
+#changelog ul, #changelog ol { margin:0 0 12px; padding-left:22px; color:#444746; }
+#changelog li { margin:4px 0; }
+#changelog code { font:13px monospace; background:#F8F4EA; color:#3B382F; border:1px solid #E8E0CE; padding:2px 6px; border-radius:6px; }
+#changelog blockquote { margin:0 0 12px; padding:4px 14px; border-left:3px solid var(--azul2); color:var(--muted); }
+#changelog hr { border:none; border-top:1px solid var(--border); margin:18px 0; }
+#changelog strong { color:var(--text); }
+#changelog img { max-width:100%; border-radius:12px; margin:10px 0; display:block; }
+#changelog .tag { display:inline-block; background:var(--verde); color:#fff; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:bold; margin-right:6px; }
+
+.spin { width:28px; height:28px; margin:0 auto 14px; border-radius:50%; border:3px solid var(--bg3); border-top-color:var(--azul3); animation:gira .8s linear infinite; }
+@keyframes gira { to { transform:rotate(360deg); } }
+.vazio { text-align:center; color:var(--muted); font-size:15px; line-height:1.6; padding:56px 28px; }
+
+/* Barra de rodape com o botao */
+#rodape { flex-shrink:0; background:var(--bg2); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); }
+.barra { height:6px; border-radius:3px; background:var(--bg3); overflow:hidden; margin-bottom:10px; display:none; }
+.barra.ativa { display:block; }
+.barra .p { height:100%; width:0%; background:var(--azul); transition:width .18s ease-out; }
+.estado { font-size:13px; color:var(--muted); text-align:center; margin-bottom:10px; display:none; }
+.estado.ativo { display:block; }
+.btn-instalar { width:100%; padding:16px 20px; border-radius:14px; background:var(--azul); color:#fff; font-size:16px; font-weight:700; letter-spacing:.3px; transition:background .15s, opacity .15s; }
+.btn-instalar:active { background:var(--azul2); }
+.btn-instalar:disabled { background:var(--bg3); color:var(--muted); cursor:not-allowed; }
+
+/* Camada (aviso/erro em dialogo) */
+#camada { position:fixed; left:0; right:0; top:0; bottom:0; display:none; z-index:50; }
+#camada.show { display:block; }
+#camada.saindo { pointer-events:none; }
+.fundo { position:absolute; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,0.32); animation:fundo-entra .22s ease-out both; }
+.centro { position:absolute; left:0; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; padding:16px; }
+.cartao { background:#F2F6FC; border-radius:24px; box-shadow:0 8px 28px rgba(0,0,0,0.18); overflow:hidden; display:flex; flex-direction:column; width:100%; max-width:440px; }
+.dialogo { animation:dialogo-entra .26s cubic-bezier(.2,.9,.25,1) both; }
+@keyframes fundo-entra { from { opacity:0; } to { opacity:1; } }
+@keyframes dialogo-entra { from { opacity:0; transform:translateY(16px) scale(.94); } to { opacity:1; transform:none; } }
+.cx-titulo { padding:22px 24px 2px; font-size:19px; font-weight:600; }
+.cx-corpo { padding:14px 24px 6px; font-size:15px; line-height:1.5; color:#444746; }
+.cx-rodape { padding:10px 16px 16px; display:flex; justify-content:flex-end; gap:6px; }
+.btn-cx { padding:11px 20px; border-radius:22px; font-weight:600; font-size:15px; color:var(--muted); }
+.btn-cx.primario { background:var(--azul); color:#fff; }
+
+#toast { position:fixed; left:50%; bottom:104px; transform:translateX(-50%) translateY(10px); max-width:88%; background:#313033; color:#F4EFF4; padding:11px 20px; border-radius:22px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:60; box-shadow:0 6px 20px rgba(0,0,0,0.25); }
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* Modo escuro */
+:root { --bg:#1E1E1E; --bg2:#252526; --bg3:#333337; --border:#3C3C3C; --text:#E6E6E6; --muted:#8B8B93; --azul3:#8AB4F8; color-scheme:dark; }
+#changelog p, #changelog ul, #changelog ol, .cx-corpo { color:#C4C7C5; }
+#changelog code { background:#161616; color:#E6E6E6; border-color:#262626; }
+#obrigatoria { background:#2A0F0D; color:#F2B8B5; }
+.cartao { background:#252526; border:1px solid var(--border); }
+.btn-redondo:active { background:#12324F; }
+#toast { background:#1C1C1C; }
+</style>
+</head>
+<body>
+<div id="raiz">
+  <div id="cabecalho">
+    <button class="btn-redondo" id="btn-fechar" aria-label="Fechar"></button>
+    <div id="titulo">Nova atualização</div>
+  </div>
+  <div id="selo">
+    <span class="tag" id="versao">v?</span>
+    <span class="tag amarelo oculto" id="seloObrigatoria">Obrigatória</span>
+  </div>
+  <div id="obrigatoria">Esta atualização é obrigatória para continuar a usar o aplicativo.</div>
+  <div id="conteudo">
+    <div class="vazio" id="carregando"><div class="spin"></div>A carregar as notas da versão…</div>
+    <div id="changelog" class="oculto"></div>
+  </div>
+  <div id="rodape">
+    <div class="barra" id="barra"><div class="p" id="barraP"></div></div>
+    <div class="estado" id="estado"></div>
+    <button class="btn-instalar" id="btnInstalar">INSTALAR ATUALIZAÇÃO</button>
+  </div>
+</div>
+<div id="camada"></div>
+<div id="toast"></div>
+
+<script>
+// =====================================================================
+// Atualizar: changelog e instalacao de nova versao.
+//
+// Ponte com o Kotlin (addJavascriptInterface, nome "Atualizador"):
+//   Atualizador.acao(nome, argumentoJson)
+//     fechar {}         -> fecha o ecra
+//     instalar {}       -> comeca o download e a instalacao
+//
+// O Kotlin chama no WebView:
+//   definirEstado(json)             {versionName, versionCode, obrigatoria}
+//   definirChangelog(html, erro)    HTML das notas ou mensagem de erro
+//   definirProgresso(pct)           0..100
+//   definirPronto()                 download ok, vai abrir o instalador
+//   definirResultado(ok, mensagem)  mensagem (erro ou sucesso)
+//
+// Voltar do sistema: window.voltarNoAtualizador() -> true se consumiu.
+// =====================================================================
+(function () {
+'use strict';
+
+function svg(corpo) { return '<svg viewBox="0 0 24 24" fill="none">' + corpo + '</svg>'; }
+var IC = {
+  fechar: svg('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>')
+};
+
+var $ = function (id) { return document.getElementById(id); };
+var obrigatoria = false;
+var aInstalar = false;
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+
+var toastTimer = null;
+function toast(msg) {
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+}
+
+function acao(nome, arg) {
+  if (window.Atualizador) window.Atualizador.acao(nome, JSON.stringify(arg || {}));
+}
+
+// -------- Funcoes chamadas pelo Kotlin --------
+
+window.definirEstado = function (json) {
+  try {
+    var e = typeof json === 'string' ? JSON.parse(json) : json;
+    $('versao').textContent = 'v' + (e.versionName || '?');
+    obrigatoria = !!e.obrigatoria;
+    if (obrigatoria) {
+      $('obrigatoria').classList.add('ativa');
+      $('seloObrigatoria').classList.remove('oculto');
+    }
+  } catch (err) { }
+};
+
+window.definirChangelog = function (html, erro) {
+  $('carregando').classList.add('oculto');
+  var div = $('changelog');
+  div.classList.remove('oculto');
+  if (erro && erro.length > 0) {
+    div.innerHTML = '<p style="color:var(--muted)">' + esc(erro) + '</p>';
+  } else if (html && html.length > 0) {
+    div.innerHTML = html;
+  } else {
+    div.innerHTML = '<p style="color:var(--muted)">Sem notas para esta versão.</p>';
+  }
+};
+
+window.definirProgresso = function (pct) {
+  aInstalar = true;
+  $('barra').classList.add('ativa');
+  $('barraP').style.width = Math.max(0, Math.min(100, pct)) + '%';
+  $('estado').classList.add('ativo');
+  $('estado').textContent = 'A descarregar… ' + pct + '%';
+  $('btnInstalar').disabled = true;
+  $('btnInstalar').textContent = 'A DESCARRREGAR…';
+};
+
+window.definirPronto = function () {
+  $('estado').textContent = 'A abrir o instalador…';
+  $('btnInstalar').textContent = 'A INSTALAR…';
+};
+
+window.definirResultado = function (ok, mensagem) {
+  aInstalar = false;
+  $('barra').classList.remove('ativa');
+  $('estado').classList.remove('ativo');
+  $('btnInstalar').disabled = false;
+  $('btnInstalar').textContent = 'INSTALAR ATUALIZAÇÃO';
+  toast(mensagem);
+};
+
+window.voltarNoAtualizador = function () {
+  if (obrigatoria) {
+    toast('Esta atualização é obrigatória para continuar.');
+    return true;
+  }
+  return false;
+};
+
+// -------- Interface --------
+
+$('btn-fechar').innerHTML = IC.fechar;
+$('btn-fechar').onclick = function () {
+  if (obrigatoria) { toast('Esta atualização é obrigatória para continuar.'); return; }
+  acao('fechar', {});
+};
+
+$('btnInstalar').onclick = function () {
+  if (aInstalar) return;
+  aInstalar = true;
+  $('btnInstalar').disabled = true;
+  $('btnInstalar').textContent = 'A PREPARAR…';
+  $('barra').classList.add('ativa');
+  $('barraP').style.width = '0%';
+  $('estado').classList.add('ativo');
+  $('estado').textContent = 'A preparar o download…';
+  acao('instalar', {});
+};
+
+})();
+</script>
+</body>
+</html>

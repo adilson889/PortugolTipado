@@ -1,0 +1,11 @@
+# Todos os direitos reservados
+
+*Modelo simples em português. Não é uma licença oficial.*
+
+Copyright (c) {ANO} {AUTOR}. Todos os direitos reservados.
+
+Este projeto é publicado apenas para consulta e aprendizagem. É permitido ler o código, descarregá-lo e executá-lo para estudo pessoal.
+
+Sem autorização escrita do autor, não é permitido copiar, modificar, distribuir, publicar noutro local, vender ou usar este projeto, no todo ou em parte, noutros trabalhos.
+
+O projeto é fornecido "tal como está", sem garantia de qualquer tipo.

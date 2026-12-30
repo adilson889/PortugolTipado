@@ -1,0 +1,5 @@
+[
+  { "id": "mit", "nome": "MIT", "resumo": "Livre. Qualquer pessoa pode usar, alterar, partilhar e vender, mantendo o teu nome.", "ficheiro": "mit.txt" },
+  { "id": "educativa", "nome": "Educativa e não comercial", "resumo": "Limitada. Livre para estudar, alterar e partilhar, mas sem fins comerciais.", "ficheiro": "educativa.txt" },
+  { "id": "reservada", "nome": "Todos os direitos reservados", "resumo": "Fechada. Só para consulta e estudo pessoal, sem copiar nem redistribuir.", "ficheiro": "reservada.txt" }
+]

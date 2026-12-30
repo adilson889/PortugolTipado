@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+html, body { margin:0; height:100%; background:#F6F8FC; overflow:hidden; touch-action:manipulation; }
+::-webkit-scrollbar { display:none; }
+#barra { display:flex; align-items:center; gap:4px; height:100%; padding:0 4px; overflow-x:auto; border-top:1px solid #C4C7C5; }
+.tecla { flex:0 0 auto; min-width:34px; height:28px; padding:0 8px; display:flex; align-items:center; justify-content:center; background:#E9EEF6; color:#1F1F1F; border:none; border-radius:7px; font:600 14px monospace; transition:background .12s, transform .12s; }
+.tecla:active { background:#C2E7FF; color:#001D35; transform:scale(.94); }
+.tecla svg { width:16px; height:16px; }
+.sep { flex:0 0 1px; height:16px; background:#262626; margin:0 2px; }
+/* Modo escuro */
+html, body { background:#2D2D30; }
+#barra { border-top-color:#3C3C3C; }
+.tecla { background:#3C3C3C; color:#E6E6E6; }
+.tecla:active { background:#12324F; color:#D3E3FD; }
+</style>
+</head>
+<body>
+<div id="barra"></div>
+<script>
+(function () {
+  var IC = {
+    tab: '<svg viewBox="0 0 24 24" fill="none"><path d="M4 12h13M13 7l5 5-5 5M20 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    esq: '<svg viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    dir: '<svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+
+  // t = texto a inserir, r = quantos caracteres o cursor recua (ex.: t:'()', r:1 poe o cursor entre os parenteses)
+  // acao = tab | comentar | esq | dir   |   rep = repete ao manter premido
+  var TECLAS = [
+    { ic: 'tab', acao: 'tab', nome: 'Tab' },
+    { txt: '//', acao: 'comentar', nome: 'Comentar' },
+    { ic: 'esq', acao: 'esq', rep: true, nome: 'Esquerda' },
+    { ic: 'dir', acao: 'dir', rep: true, nome: 'Direita' },
+    { sep: true },
+    { t: '{}', r: 1 }, { t: '}' }, { t: '()', r: 1 }, { t: ')' }, { t: '[]', r: 1 }, { t: ']' }, { t: '""', r: 1 }, { t: ';' },
+    { sep: true },
+    { t: '=' }, { t: '<' }, { t: '>' }, { t: '!' }, { t: '&' }, { t: '|' },
+    { t: '+' }, { t: '-' }, { t: '*' }, { t: '/' }, { t: '%' }
+  ];
+
+  function enviar(k) {
+    if (!window.Atalhos) return;
+    if (k.acao) window.Atalhos.acao(k.acao);
+    else window.Atalhos.inserir(k.t, k.r || 0);
+  }
+
+  var barra = document.getElementById('barra');
+  TECLAS.forEach(function (k) {
+    if (k.sep) {
+      var s = document.createElement('div');
+      s.className = 'sep';
+      barra.appendChild(s);
+      return;
+    }
+    var b = document.createElement('button');
+    b.className = 'tecla';
+    b.tabIndex = -1;
+    b.setAttribute('aria-label', k.nome || k.t);
+    if (k.ic) b.innerHTML = IC[k.ic];
+    else b.textContent = k.txt || k.t;
+    barra.appendChild(b);
+
+    var timer = null, repetiu = false;
+    function parar() { clearTimeout(timer); clearInterval(timer); timer = null; }
+    b.addEventListener('pointerdown', function () {
+      repetiu = false;
+      if (!k.rep) return;
+      timer = setTimeout(function () {
+        repetiu = true;
+        timer = setInterval(function () { enviar(k); }, 70);
+      }, 380);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { b.addEventListener(ev, parar); });
+    b.addEventListener('click', function () {
+      if (repetiu) { repetiu = false; return; }
+      enviar(k);
+    });
+  });
+})();
+</script>
+</body>
+</html>

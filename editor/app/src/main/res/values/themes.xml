@@ -1,0 +1,25 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Base application theme. -->
+    <style name="Theme.MyApplication" parent="android:Theme.Material.NoActionBar">
+
+        <!-- Primary brand color. -->
+        <item name="android:colorPrimary">#000000</item>
+        <!-- Secondary brand color. -->
+        <item name="android:colorSecondary" tools:targetApi="n_mr1">#8AB4F8</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor" tools:targetApi="l">#000000</item>
+
+        <item name="android:windowBackground">#1E1E1E</item>
+        <item name="android:colorBackground">#1E1E1E</item>
+        <!-- Menu de selecionar texto, dialogos e popups -->
+        <item name="android:colorBackgroundFloating" tools:targetApi="m">#0B1A2E</item>
+        <!-- Cursor e pegas da selecao -->
+        <item name="android:colorAccent">#3D7BE0</item>
+        <!-- Texto selecionado -->
+        <item name="android:textColorHighlight">#991E4A80</item>
+        <!-- Toque (ripple) -->
+        <item name="android:colorControlHighlight">#991E4A80</item>
+    </style>
+
+</resources>
