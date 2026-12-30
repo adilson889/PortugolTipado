@@ -59,7 +59,13 @@ class CompiladorNativo(private val context: Context) {
     private fun correr(comando: List<String>, pasta: File, bibliotecas: String?, segundos: Long): Pair<Int, String> {
         val registo = File(context.cacheDir, "saida.txt")
         val processo = ProcessBuilder(comando).directory(pasta).redirectErrorStream(true).redirectOutput(registo)
-            .apply { if (bibliotecas != null) environment()["LD_LIBRARY_PATH"] = bibliotecas }
+            .apply {
+                if (bibliotecas != null) {
+                    environment()["LD_LIBRARY_PATH"] = bibliotecas
+                    // o Android não dá uma pasta de temporários que o clang possa usar
+                    environment()["TMPDIR"] = pasta.absolutePath
+                }
+            }
             .start()
         processo.outputStream.close()
         val acabou = processo.waitFor(segundos, TimeUnit.SECONDS)
