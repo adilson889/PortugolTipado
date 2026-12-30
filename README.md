@@ -119,9 +119,6 @@ recusado: o tamanho anunciado é maior do que os dados
 1 pacote(s), 3 octetos
 ```
 
-Programa completo: [exemplos/destaque/pacotes.port](exemplos/destaque/pacotes.port).
-
-Para algo maior, há uma [zlib escrita na linguagem](exemplos/zlib/zlib.port) que lê dados da zlib original (Huffman dinâmico ainda por fazer).
 
 ## Documentação
 
