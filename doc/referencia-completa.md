@@ -4,14 +4,15 @@ Superconjunto do Portugol, fortemente tipado, que gera código C. Este manual se
 
 **Para começar**
 
-- Escreve o programa num ficheiro `.port` (ou `.por`, se for Portugol clássico: secção 17).
+- Escreve o programa num ficheiro `.port` (ou `.por`, se for Portugol clássico: secção 19).
 - Todo programa executável tem `inicio()` (secção 2).
 - Quando o Portugol clássico e o C discordam, vale o C: os erros saem em português, antes de chegar ao `gcc`.
 - Todas as palavras reservadas são escritas por extenso, em português, sem abreviações.
 
----
+Cada secção está fechada: toca no título para a abrir.
 
-## 1. Tipos e variáveis
+<details>
+<summary><b>1. Tipos e variáveis</b></summary>
 
 | PortugolTipado | C | Descrição |
 |---|---|---|
@@ -93,15 +94,16 @@ const inteiro notas[3] = {1, 2, 3}
 | Alterar uma constante (`TAXA = 2`, `TAXA++`, `notas[0] = 9`) | `não é possível alterar 'TAXA': foi declarada como 'const'` |
 | Passar constante a parâmetro `altere` | `'TAXA' foi declarada como 'const' e não pode ser passada para o parâmetro 'x' (alterar) da função 'dobrar'` |
 
-Limite: `const` não vale em campos de `estrutura` nem fora de funções (excepto nos ficheiros `.declare.port`, secção 4).
+Limite: `const` não vale em campos de `estrutura`. Fora das funções só em tabelas constantes (secção 39) e nos ficheiros `.declare.port` (secção 5).
 
 ### Entrada de dados com `texto`
 
 Uma variável `texto` local recebe um buffer fixo de 256 caracteres. Não há `malloc` nem vazamento.
 
----
+</details>
 
-## 2. Estrutura do programa
+<details>
+<summary><b>2. Estrutura do programa</b></summary>
 
 ```
 inicio() {
@@ -117,9 +119,10 @@ Um ficheiro sem `inicio` é um **módulo** (só biblioteca, sem ponto de entrada
 
 Blocos usam chaves `{}`. Os `#include` essenciais entram sozinhos, conforme o que o programa usa.
 
----
+</details>
 
-## 3. Escrever e ler
+<details>
+<summary><b>3. Escrever e ler</b></summary>
 
 ### `escreva`
 
@@ -149,9 +152,10 @@ leia(idade)
 
 O `leia` lê a linha inteira e valida o formato e o intervalo do tipo. Se a entrada for inválida, escreve `Entrada invalida, tente novamente: ` e repete. Se a entrada terminar, o programa termina com erro.
 
----
+</details>
 
-## 4. Bibliotecas e módulos (`inclua`)
+<details>
+<summary><b>4. Bibliotecas e módulos (<code>inclua</code>)</b></summary>
 
 ### Bibliotecas padrão
 
@@ -159,11 +163,11 @@ O nome em `inclua` é em português:
 
 | `inclua` | Cabeçalho C | Conteúdo |
 |---|---|---|
-| `matematica` | `math.h` | secção 5 |
-| `texto` | `string.h` | secção 6 |
-| `caracteres` | `ctype.h` | secção 8 |
-| `tempo` | `time.h` | secção 9 |
-| `graficos` | `graficos.h` | secção 16 |
+| `matematica` | `math.h` | secção 6 |
+| `texto` | `string.h` | secção 7 |
+| `caracteres` | `ctype.h` | secção 9 |
+| `tempo` | `time.h` | secção 10 |
+| `graficos` | `graficos.h` | secção 18 |
 
 O nome C direto (`inclua math`) também é aceite.
 
@@ -193,78 +197,147 @@ Uma biblioteca C que não é do mapa padrão entra com o nome do cabeçalho, sem
 inclua SDL2/SDL
 ```
 
-Gera `#include <SDL2/SDL.h>`. Para chamar as funções dela, declara-as (ver "Funções externas", secção 13).
+Gera `#include <SDL2/SDL.h>`. Para chamar as funções dela, declara-as (ver "Funções externas", secção 14).
 
-### Ficheiros de declarações (`.declare.port`)
+Para usar código C teu ou de uma biblioteca, vê a secção "Ficheiros de declarações (`.declare.port`)".
 
-Descrevem uma biblioteca C sem a implementar. Só aceitam declarações externas e estruturas: sem corpo e sem `inicio`.
+</details>
+
+<details>
+<summary><b>5. Ficheiros de declarações (<code>.declare.port</code>)</b></summary>
+
+Um `.declare.port` diz ao PortugolTipado **que funções existem no C**, sem as escrever em Portugol. Serve a mesma ideia do `.d.ts` no TypeScript: o validador passa a conferir nomes, número de argumentos e tipos.
+
+### Regras
+
+| Pode ter | Não pode ter |
+|---|---|
+| funções sem corpo | funções com corpo |
+| estruturas | `inicio` |
+| tipos opacos (`tipo Nome = NomeC`) | |
+| constantes sem valor (o valor está no C) | |
+| `inclua` | |
+
+### Como se escreve
 
 ```
-funcao raiz(real x): real = sqrt
+funcao nome(tipo parametro, ...): retorno = nome_no_C
 ```
 
-Depois do `=` vai o nome real da função em C (apelido).
+A parte `= nome_no_C` é opcional. Usa-a para dar um nome em português a uma função C.
 
-Também aceitam `inclua`, tipos opacos e constantes sem valor (o valor está no C):
+### Exemplo 1: biblioteca padrão do C
+
+`ficheiros.declare.port`:
 
 ```
 inclua stdio
 
 tipo Ficheiro = FILE
 
-const inteiro EOF
-
 funcao abrir(texto nome, texto modo): Ficheiro = fopen
+funcao escreva_linha(texto linha, Ficheiro f): inteiro = fputs
 funcao fechar(Ficheiro f): inteiro = fclose
 ```
 
-```
-inclua "c.declare"
-
-inicio() {
-    Ficheiro f = abrir("notas.txt", "r")
-    se (existe(f)) {
-        fechar(f)
-    }
-}
-```
-
-Um tipo opaco é um ponteiro no C (`FILE*`). Só se guarda, passa a funções e testa com `existe`. Não tem contas, não se escreve nem se lê, e ainda não pode ser array nem campo de estrutura.
-
-Um `.declare.port` (ou o próprio programa) também pode incluir um ficheiro `.c` teu. O conteúdo é copiado para o C gerado.
-
-`x.c`:
-
-```c
-#include <stdio.h>
-
-void saudar(const char *nome) {
-    printf("ola %s\n", nome);
-}
-```
-
-`programa.port`:
+`programa.port`, na mesma pasta:
 
 ```portugol
-inclua "x.c"
-
-funcao saudar(texto nome): vazio
+inclua "ficheiros.declare"
 
 funcao inicio() {
-    saudar("Adilson")     // ola Adilson
+    Ficheiro f = abrir("notas.txt", "w")
+    se (!existe(f)) {
+        escreva("não consegui abrir\n")
+        retorne
+    }
+    escreva_linha("Ana 17\n", f)
+    fechar(f)
 }
 ```
 
-O validador confere as chamadas pela declaração, mas não verifica o código C. O interpretador não executa C.
+No `inclua` escreve-se o nome sem `.port` e entre aspas.
 
-Erros:
+### Exemplo 2: o teu próprio ficheiro C
 
-- `um ficheiro '.declare.port' só declara funções de biblioteca: não pode ter 'inicio'`
-- `a função 'X' tem corpo: num ficheiro '.declare.port' só se declara a função, sem corpo`
+O `.declare.port` pode incluir um `.c`. O conteúdo é copiado para o C gerado, por isso não precisas de compilar em separado.
 
----
+`conta.c`:
 
-## 5. Biblioteca `matematica`
+```c
+int quadrado(int x) {
+    return x * x;
+}
+```
+
+`conta.declare.port`:
+
+```
+inclua "conta.c"
+
+funcao quadrado(inteiro x): inteiro
+```
+
+`principal.port`:
+
+```portugol
+inclua "conta.declare"
+
+funcao inicio() {
+    escreva(quadrado(7), "\n")   // 49
+}
+```
+
+### Tipos opacos
+
+`tipo Ficheiro = FILE` cria um ponteiro do C (`FILE*`). Só se guarda, se passa a funções e se testa com `existe`. Não entra em contas, não se escreve nem se lê, e ainda não pode ser array nem campo de estrutura.
+
+### Pacotes
+
+Para reaproveitar declarações entre projetos, junta-as numa pasta `pacotes/` ao lado do programa (ou indica outra com `-p`):
+
+```
+pacotes/
+  conta/
+    pacote.json
+    conta.declare.port
+programa.port
+```
+
+`pacote.json`:
+
+```json
+{
+  "versao": "1.0",
+  "cabecalho": "conta.h",
+  "requisitos": ["-lconta"],
+  "declara": ["conta.declare.port"]
+}
+```
+
+| Campo | Para quê |
+|---|---|
+| `cabecalho` | vira `#include <conta.h>` no C (opcional) |
+| `requisitos` | opções de ligação, anotadas num comentário no topo do C |
+| `declara` | ficheiros de declarações; sem este campo usa `<nome>.declare.port` |
+
+No programa escreve-se só o nome, sem aspas: `inclua conta`.
+
+### Cuidados
+
+- O validador confia na declaração. Se o tipo declarado não for o do C, o erro só aparece no `gcc` ou em execução.
+- O código C não é verificado e o interpretador não o executa.
+
+| Erro | Causa |
+|---|---|
+| `um ficheiro '.declare.port' só declara funções de biblioteca: não pode ter 'inicio'` | há um `inicio` |
+| `a função 'X' tem corpo: num ficheiro '.declare.port' só se declara a função, sem corpo` | há um corpo |
+| `ficheiro C 'x.c' não encontrado` | o caminho é relativo ao ficheiro que faz o `inclua` |
+
+</details>
+
+<details>
+<summary><b>6. Biblioteca <code>matematica</code></b></summary>
 
 Exige `inclua matematica`. Só o nome muda; a assinatura segue o C (`duplo`).
 
@@ -311,9 +384,10 @@ inicio() {
 }
 ```
 
----
+</details>
 
-## 6. Biblioteca `texto`
+<details>
+<summary><b>7. Biblioteca <code>texto</code></b></summary>
 
 Exige `inclua texto`.
 
@@ -324,11 +398,12 @@ Exige `inclua texto`.
 | `junte(destino, fonte)` | `strcat` | concatena |
 | `compare(a, b)` | `strcmp` | compara (0 = iguais) |
 
-`==` e `!=` também comparam textos pelo conteúdo (secção 10).
+`==` e `!=` também comparam textos pelo conteúdo (secção 11).
 
----
+</details>
 
-## 7. Funções automáticas (`stdlib` e `stdio`)
+<details>
+<summary><b>8. Funções automáticas (<code>stdlib</code> e <code>stdio</code>)</b></summary>
 
 Não precisam de `inclua`.
 
@@ -377,9 +452,10 @@ Não precisam de `inclua`.
 | `escreva_linha(texto)` | `puts` | escreve com quebra de linha |
 | `leia_linha(variavel)` | `fgets` | lê uma linha de texto |
 
----
+</details>
 
-## 8. Biblioteca `caracteres`
+<details>
+<summary><b>9. Biblioteca <code>caracteres</code></b></summary>
 
 Exige `inclua caracteres`. Recebem um `caractere`.
 
@@ -400,9 +476,10 @@ Exige `inclua caracteres`. Recebem um `caractere`.
 | `maiusculo(c)` | `toupper` | converte para maiúscula |
 | `minusculo(c)` | `tolower` | converte para minúscula |
 
----
+</details>
 
-## 9. Biblioteca `tempo`
+<details>
+<summary><b>10. Biblioteca <code>tempo</code></b></summary>
 
 Exige `inclua tempo`. O tipo `tempo` guarda um instante (`time_t`).
 
@@ -412,9 +489,10 @@ Exige `inclua tempo`. O tipo `tempo` guarda um instante (`time_t`).
 | `diferenca_tempo(fim, inicio)` | `difftime` | diferença em segundos |
 | `data_texto(t)` | `ctime` | tempo em texto legível |
 
----
+</details>
 
-## 10. Operadores
+<details>
+<summary><b>11. Operadores</b></summary>
 
 | Grupo | Operadores |
 |---|---|
@@ -430,9 +508,10 @@ Exige `inclua tempo`. O tipo `tempo` guarda um instante (`time_t`).
 - Os símbolos `&` e `|` sozinhos não existem (não há ponteiros visíveis).
 - Precedência, da menor para a maior: `||`, `&&`, `==  !=`, `<  >  <=  >=`, `+  -`, `*  /  %`, unários.
 
----
+</details>
 
-## 11. Condicionais e escolha
+<details>
+<summary><b>12. Condicionais e escolha</b></summary>
 
 ```
 se (idade >= 18) {
@@ -463,9 +542,10 @@ escolha (opcao) {
 
 `escolha` também funciona sobre `texto` (é traduzido para comparações de texto, porque o `switch` do C não aceita texto).
 
----
+</details>
 
-## 12. Ciclos
+<details>
+<summary><b>13. Ciclos</b></summary>
 
 ### `enquanto`
 
@@ -511,9 +591,10 @@ para cada (inteiro n em numeros) {
 - `pare`: sai do ciclo (ou do `caso`) de vez.
 - `continue`: salta só o resto da volta atual.
 
----
+</details>
 
-## 13. Funções
+<details>
+<summary><b>14. Funções</b></summary>
 
 ```
 funcao somar(inteiro a, inteiro b): inteiro {
@@ -604,11 +685,12 @@ Regras:
 - O nome real (à direita do `=`) tem de ser **exatamente** igual ao da biblioteca, com as mesmas maiúsculas e minúsculas. O PortugolTipado não traduz nem adivinha. Se errares, o erro vem do linker do C, não do PortugolTipado.
 - Não há apelido automático: é um apelido manual por cada função que queiras usar.
 - O apelido pode ser qualquer nome de identificador válido, com ou sem o prefixo da biblioteca, em português ou não.
-- Os mesmos apelidos servem nos ficheiros `.declare.port` (secção 4).
+- Os mesmos apelidos servem nos ficheiros `.declare.port` (secção 5).
 
----
+</details>
 
-## 13.1. Contratos (`exige` e `garante`)
+<details>
+<summary><b>15. Contratos (<code>exige</code> e <code>garante</code>)</b></summary>
 
 ```
 funcao dividir(inteiro a, inteiro b): inteiro
@@ -634,9 +716,10 @@ O que o validador sabe provar: `inteiro` comparado com valores fixos (`&&`, `||`
 
 Ainda não prova: comparações entre duas variáveis, o que um ciclo calcula, arrays e outros tipos.
 
----
+</details>
 
-## 14. Arrays
+<details>
+<summary><b>16. Arrays</b></summary>
 
 ```
 inteiro[] numeros = {1, 2, 3, 4, 5}
@@ -668,9 +751,10 @@ escreva("valor = ", matriz[1][0], "\n")
 
 O tamanho pode vir do literal. A matriz literal tem de ser retangular.
 
----
+</details>
 
-## 15. Estruturas
+<details>
+<summary><b>17. Estruturas</b></summary>
 
 ```
 estrutura Pessoa {
@@ -687,9 +771,10 @@ escreva(p1.nome, " tem ", p1.idade, " anos\n")
 - Array de estruturas: `estrutura Pessoa[] turma`.
 - Acesso a campo com `.`.
 
----
+</details>
 
-## 16. Gráficos (`inclua graficos`)
+<details>
+<summary><b>18. Gráficos (<code>inclua graficos</code>)</b></summary>
 
 Janela, desenho, teclado e rato. Funciona no Preview do app e no programa compilado (SDL2).
 
@@ -738,9 +823,10 @@ Regras:
 
 Guia completo: `BibliotecaGrafico-Doc.md`.
 
----
+</details>
 
-## 17. Portugol clássico (`.por`)
+<details>
+<summary><b>19. Portugol clássico (<code>.por</code>)</b></summary>
 
 Programas do Portugol Studio correm como estão. O ficheiro é tratado como clássico quando é `.por` ou começa (depois de espaços e comentários) por `programa {`.
 
@@ -776,9 +862,10 @@ Ainda não aceito no modo clássico:
 - `&` para passar por referência (usa `altere`);
 - `inclua biblioteca X --> apelido`.
 
----
+</details>
 
-## 18. Comentários
+<details>
+<summary><b>20. Comentários</b></summary>
 
 ```
 // uma linha
@@ -789,9 +876,10 @@ Ainda não aceito no modo clássico:
 */
 ```
 
----
+</details>
 
-## 19. Erros e avisos
+<details>
+<summary><b>21. Erros e avisos</b></summary>
 
 ### Regras de segurança (antes de gerar o C)
 
@@ -842,7 +930,10 @@ O editor marca palavras enquanto escreves, sem compilar:
 
 Dentro de textos, caracteres e comentários nada é marcado.
 
-## Arrays como parâmetro
+</details>
+
+<details>
+<summary><b>22. Arrays como parâmetro</b></summary>
 
 Escreve `v[]` no parâmetro. O tamanho segue sozinho e cada índice é verificado. `tamanho_de(v)` devolve o número de elementos.
 
@@ -858,7 +949,10 @@ funcao somar(inteiro v[]): inteiro {
 
 Um array `const` só entra num parâmetro `const`. Não se usa `altere` (o array já pode ser alterado), e matrizes e retorno de arrays ainda não são permitidos.
 
-## Enumerações
+</details>
+
+<details>
+<summary><b>23. Enumerações</b></summary>
 
 ```portugol
 enumere Estado { ABERTO, PAGO, CANCELADO }
@@ -868,14 +962,20 @@ enumere Estado { ABERTO, PAGO, CANCELADO }
 - Só se compara com `==` e `!=`, e só com valores da mesma enumeração.
 - Uma variável precisa de valor inicial. Não se usa em contas, `escreva`, arrays nem campos de estrutura.
 
-## Valor obrigatório
+</details>
+
+<details>
+<summary><b>24. Valor obrigatório</b></summary>
 
 - Todo o array precisa de valor. `inteiro v[3] = {0}` começa a zeros.
 - Um `texto` tem de ter valor em todos os caminhos antes de ser lido.
 - Numa estrutura sem valor, cada campo é preenchido antes de ser lido.
 - Não se usa `leia`, `copie` nem `junte` diretamente num campo ou elemento `texto`: lê para uma variável e atribui depois.
 
-## conserve
+</details>
+
+<details>
+<summary><b>25. conserve</b></summary>
 
 Mantém o valor entre chamadas (`static` no C). Só número, caractere, lógico ou enumeração, com valor inicial fixo.
 
@@ -887,11 +987,17 @@ funcao proximo(): inteiro {
 }
 ```
 
-## Operadores de bits
+</details>
+
+<details>
+<summary><b>26. Operadores de bits</b></summary>
 
 `&`, `|`, `^`, `~`, `<<`, `>>`, só com `inteiro`. O validador exige prova de que o deslocamento fica entre 0 e 31, que o valor não é negativo e que `<<` não estoura. `a & b != 0` significa `(a & b) != 0`.
 
-## Ordem das chamadas
+</details>
+
+<details>
+<summary><b>27. Ordem das chamadas</b></summary>
 
 O C não garante a ordem em que calcula as partes de uma instrução. Duas chamadas com efeitos, ou uma chamada que altera uma variável usada na mesma instrução, são recusadas.
 
@@ -901,40 +1007,80 @@ inteiro b = proximo()
 escreva(a, " ", b, "\n")
 ```
 
-## Textos locais
+</details>
+
+<details>
+<summary><b>28. Textos locais</b></summary>
 
 Um `texto` local (sem valor, ou preenchido com `leia`, `copie` ou `junte`) deixa de existir no fim do bloco. Não pode ser devolvido com `retorne`, nem guardado em algo que viva mais tempo.
 
-## Contas que estouram
+</details>
+
+<details>
+<summary><b>29. Contas que estouram</b></summary>
 
 Em `+ - * / %`, `+=`, `++` e `--` com inteiros, quando o validador não prova que o resultado cabe, o C verifica em execução e pára com a linha do erro. O interpretador ainda não faz esta verificação.
 
+</details>
 
-## Arrays com aloque
+<details>
+<summary><b>30. Arrays com aloque</b></summary>
+
+Quando o tamanho só se sabe em execução.
 
 ```portugol
-inteiro v[] = aloque(n)
-v[0] = 10
-libere(v)
+funcao inicio() {
+    inteiro n = 3
+    inteiro v[] = aloque(n)     // começa a zeros
+    adie libere(v)
+    v[0] = 10
+    escreva(v[0] + v[1], " ", tamanho_de(v), "\n")   // 10 3
+}
 ```
 
-O array começa a zeros, o C guarda o tamanho e verifica cada índice. Só números, caracteres e lógicos. Não se copia para outro nome nem se devolve, e só se liberta onde foi criado.
+- O C guarda o tamanho e verifica cada índice.
+- Só números, caracteres e lógicos.
+- Não se copia para outro nome nem se devolve, e só se liberta onde foi criado.
 
-## octeto
+</details>
 
-Número de 0 a 255 (`uint8_t`). Só recebe outro `octeto` ou um número fixo de 0 a 255. `octeto_de(x)` converte e pára se não couber; `corte(x)` fica só com os 8 bits de baixo.
+<details>
+<summary><b>31. octeto</b></summary>
 
-## Contas que dão a volta
+Número de 0 a 255 (`uint8_t`), usado para dados binários.
+
+```portugol
+funcao inicio() {
+    inteiro x = 300
+    octeto a = 200              // número fixo de 0 a 255
+    octeto b = corte(x)         // 44: fica com os 8 bits de baixo
+    octeto c = octeto_de(100)   // converte e pára se não couber
+    escreva(a, " ", b, " ", c, "\n")
+}
+```
+
+Um `octeto` só recebe outro `octeto` ou um número fixo de 0 a 255.
+
+</details>
+
+<details>
+<summary><b>32. Contas que dão a volta</b></summary>
 
 `some_em_volta(a, b)`, `subtraia_em_volta(a, b)` e `multiplique_em_volta(a, b)` calculam em 32 bits sem sinal e não param no estouro. Só aceitam `inteiro positivo`, `octeto` ou números.
 
 Os operadores de bits também aceitam `inteiro positivo` e `octeto`. Nestes, `<<` deixa cair os bits que saem. Não se misturam valores com e sem sinal em `&`, `|` e `^`.
 
-## Hexadecimal e operadores compostos
+</details>
+
+<details>
+<summary><b>33. Hexadecimal e operadores compostos</b></summary>
 
 `0xEDB88320`, até 32 bits. Acima de `0x7FFFFFFF` conta como sem sinal e não cabe num `inteiro`. Há `&=`, `|=`, `^=`, `<<=` e `>>=`, com as mesmas regras dos operadores simples.
 
-## Ficheiros binários
+</details>
+
+<details>
+<summary><b>34. Ficheiros binários</b></summary>
 
 Trabalham com arrays de `octeto`.
 
@@ -967,36 +1113,137 @@ funcao inicio() {
 
 `grave_ficheiro` escreve primeiro em `nome.tc_tmp` e só no fim troca pelo original. Se o programa parar ou o disco encher a meio, o ficheiro antigo fica inteiro. Pedir mais octetos do que o array tem pára o programa. No Windows a troca apaga o antigo antes de renomear, por isso não é totalmente atómica.
 
-## adie
+</details>
 
-`adie libere(v)` faz a chamada ao sair do bloco: no fim, no `retorne`, no `pare` e no `continue`. Vários `adie` correm do último para o primeiro. Só aceita uma chamada a uma função, com nomes ou valores fixos, e os nomes são lidos à saída.
+<details>
+<summary><b>35. adie</b></summary>
 
-## implemente
+Deixa uma chamada marcada para a saída do bloco: no fim, no `retorne`, no `pare` e no `continue`. Serve para não esquecer o `libere`.
 
 ```portugol
-implemente Soma {
-    funcao junte(octeto d): vazio {
-        eu.a = eu.a + d
-    }
+funcao mostre(texto quem): vazio {
+    escreva("fecha ", quem, "\n")
 }
-// s.junte(x) no C é Soma_junte(&s, x)
+
+funcao inicio() {
+    adie mostre("primeiro")
+    adie mostre("segundo")
+    escreva("a trabalhar\n")
+}
 ```
 
-`eu` é a própria estrutura e pode ser alterada.
+Saída:
 
-## oculte
+```
+a trabalhar
+fecha segundo
+fecha primeiro
+```
 
-`oculte funcao` só é vista pelo próprio ficheiro (`static` no C). Também serve dentro de `implemente`.
+Só aceita uma chamada a uma função, com nomes ou valores fixos. Os nomes são lidos à saída.
 
-## Fatias
+</details>
 
-`some(dados[2..6])` passa as posições 2 a 5, sem copiar. O C verifica os limites. Só serve para um parâmetro array de uma função tua, e os limites são nomes, números ou contas simples.
+<details>
+<summary><b>36. implemente</b></summary>
 
-## Tabelas constantes
+Junta funções a uma estrutura. Dentro delas, `eu` é a própria estrutura e pode ser alterada.
 
-`const inteiro BASE[] = {3, 4, 5}`, fora das funções. No C é `static const`. Só números, caracteres e lógicos com valor fixo. Só se passa a um parâmetro `const`.
+```portugol
+estrutura Conta {
+    inteiro saldo
+}
 
-## Erros como valor
+implemente Conta {
+    funcao deposite(inteiro v): vazio {
+        eu.saldo += v
+    }
+}
+
+funcao inicio() {
+    Conta c = {0}
+    c.deposite(50)
+    c.deposite(25)
+    escreva(c.saldo, "\n")    // 75
+}
+```
+
+No C, `c.deposite(50)` vira `Conta_deposite(&c, 50)`.
+
+</details>
+
+<details>
+<summary><b>37. oculte</b></summary>
+
+Uma função com `oculte` só é vista pelo próprio ficheiro (`static` no C). Quem incluir o módulo não a consegue chamar. Também serve dentro de `implemente`.
+
+`desconto.port`:
+
+```
+oculte funcao taxa(): inteiro {
+    retorne 10
+}
+
+funcao preco_final(inteiro preco): inteiro {
+    retorne preco - preco / taxa()
+}
+```
+
+`programa.port`:
+
+```portugol
+inclua "desconto"
+
+funcao inicio() {
+    escreva(preco_final(200), "\n")   // 180
+}
+```
+
+</details>
+
+<details>
+<summary><b>38. Fatias</b></summary>
+
+Passa só um pedaço de um array, sem copiar. `dados[2..6]` são as posições 2 a 5.
+
+```portugol
+funcao some(inteiro v[]): inteiro {
+    inteiro total = 0
+    para cada (inteiro x em v) {
+        total += x
+    }
+    retorne total
+}
+
+funcao inicio() {
+    inteiro dados[] = {1, 2, 3, 4, 5, 6, 7}
+    escreva(some(dados[2..6]), "\n")   // 3+4+5+6 = 18
+}
+```
+
+O C verifica os limites. Só serve para um parâmetro array de uma função tua.
+
+</details>
+
+<details>
+<summary><b>39. Tabelas constantes</b></summary>
+
+Valores fixos declarados fora das funções. No C são `static const`.
+
+```portugol
+const inteiro DIAS[] = {31, 28, 31}
+
+funcao inicio() {
+    escreva(DIAS[1], "\n")    // 28
+}
+```
+
+Só números, caracteres e lógicos com valor fixo. Só se passam a um parâmetro `const`.
+
+</details>
+
+<details>
+<summary><b>40. Erros como valor</b></summary>
 
 Uma função `falivel` pode falhar, e quem a chama é obrigado a usar `tente`.
 
@@ -1025,11 +1272,17 @@ funcao inicio() {
 
 No C, a função devolve `NULL` ou o texto do erro, e o resultado sai por ponteiro.
 
-## Retorno obrigatório
+</details>
+
+<details>
+<summary><b>41. Retorno obrigatório</b></summary>
 
 Uma função com retorno tem de acabar em `retorne` em todos os caminhos (ou `falhe`, se for `falivel`). Contam também um `se` com `senao` em que todos os ramos saem, um `escolha` completo e um ciclo sem fim e sem `pare`.
 
-## lista
+</details>
+
+<details>
+<summary><b>42. lista</b></summary>
 
 Array que cresce sozinho. Começa vazia e acrescenta-se com `acrescente`. Guarda números, caracteres, lógicos ou estruturas. Cada índice é verificado em execução.
 
@@ -1100,11 +1353,26 @@ funcao junte_um(altere lista inteiro v, inteiro x): vazio {
 
 A mesma lista não pode ir noutro argumento dessa chamada, e só quem a criou a liberta.
 
-## Intervalos
+</details>
 
-`para cada (inteiro i em 0..n)` percorre de 0 a n-1. O fim é calculado uma só vez.
+<details>
+<summary><b>43. Intervalos</b></summary>
 
-## Converter texto em número
+`para cada (inteiro i em inicio..fim)` vai de `inicio` até `fim - 1`. O fim é calculado uma só vez.
+
+```portugol
+funcao inicio() {
+    para cada (inteiro i em 0..3) {
+        escreva(i, " ")        // 0 1 2
+    }
+    escreva("\n")
+}
+```
+
+</details>
+
+<details>
+<summary><b>44. Converter texto em número</b></summary>
 
 `interprete_inteiro(t)` e `interprete_decimal(t)` são `falivel`: chamam-se sempre com `tente`, e um texto inválido é um erro, não um zero.
 
@@ -1131,7 +1399,10 @@ funcao inicio() {
 
 `converta_inteiro` e `converta_decimal` continuam a existir para programas antigos, mas devolvem `0` em silêncio quando o texto é inválido. Em código novo usa `interprete_`.
 
-## Texto UTF-8
+</details>
+
+<details>
+<summary><b>45. Texto UTF-8</b></summary>
 
 Um `texto` é uma sequência de octetos, e letras como `ç` e `ã` ocupam dois.
 
@@ -1151,12 +1422,27 @@ funcao inicio() {
 
 `tamanho(palavra)`, da biblioteca `texto`, conta octetos e dá `6`. Um acento escrito como marca separada conta como mais um caractere.
 
-## teste
+</details>
+
+<details>
+<summary><b>46. teste</b></summary>
+
+Verificações que vivem junto do código. Correm antes do `inicio`.
 
 ```portugol
+funcao dobre(inteiro x): inteiro {
+    retorne x * 2
+}
+
 teste "dobre funciona" {
     confirme(dobre(4) == 8)
 }
+
+funcao inicio() {
+    escreva(dobre(21), "\n")   // 42
+}
 ```
 
-Os testes correm antes do `inicio`. Um `confirme` falso mostra o nome do teste e a linha, e o programa pára. Para os retirar, compila o C com `-DSEM_TESTES`.
+Um `confirme` falso mostra o nome do teste e a linha, e o programa pára. Para os retirar, compila o C com `-DSEM_TESTES`.
+
+</details>
