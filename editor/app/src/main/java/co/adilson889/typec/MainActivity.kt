@@ -110,6 +110,9 @@ private class IconeView(contexto: Context, private val tipo: TipoIcone, corIcone
 class MainActivity : Activity() {
 
     private lateinit var editor: CodeEditor
+    private lateinit var paineis: PaineisEditor
+    private var aDividir = false
+    private lateinit var barrasSugestoes: LinearLayout
     private var tamanhoFonteEditor = 14f
     private lateinit var codigoGeradoView: TextView
     private var ultimaSaidaPreview: String = ""
@@ -343,7 +346,7 @@ class MainActivity : Activity() {
     }
 
     // Esvazia o menu nativo (mantem as pegas de selecao) e mostra o nosso
-    private fun instalarMenuSelecao() {
+    private fun instalarMenuSelecao(alvo: CodeEditor) {
         val retorno = object : android.view.ActionMode.Callback {
             override fun onCreateActionMode(modo: android.view.ActionMode, menu: android.view.Menu): Boolean {
                 menu.clear()
@@ -363,10 +366,10 @@ class MainActivity : Activity() {
                 fecharMenuSelecao()
             }
         }
-        editor.customSelectionActionModeCallback = retorno
-        editor.customInsertionActionModeCallback = retorno
+        alvo.customSelectionActionModeCallback = retorno
+        alvo.customInsertionActionModeCallback = retorno
         // Botao direito do rato (tablet com rato ou touchpad)
-        editor.setOnContextClickListener {
+        alvo.setOnContextClickListener {
             mostrarMenuSelecao()
             true
         }
@@ -480,6 +483,10 @@ class MainActivity : Activity() {
             }
             "problemas" -> abrirFolhaProblemas()
             "executar" -> executar()
+            "painel1" -> dividirEditor(1, 1)
+            "colunas" -> dividirEditor(1, 2)
+            "linhas" -> dividirEditor(2, 1)
+            "grade" -> dividirEditor(2, 2)
         }
     }
 
@@ -548,7 +555,6 @@ class MainActivity : Activity() {
 
         puxadorLateral = criarPuxador()
         raizExterna.addView(puxadorLateral, FrameLayout.LayoutParams(dp(16), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START))
-        instalarMenuSelecao()
 
         raizExterna.addView(desktopUi.barraAtividade, FrameLayout.LayoutParams(dp(46), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START))
         raizExterna.addView(desktopUi.barraTitulo, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP))
@@ -1062,12 +1068,8 @@ class MainActivity : Activity() {
         atualizarBarraAtalhos()
     }
 
-    private fun construirTelaCodigo(): View {
-        val tela = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        editor = CodeEditor(this).apply {
+    private fun criarPainel(): Painel {
+        val vista = CodeEditor(this).apply {
             setTextColor(corTexto)
             setBackgroundColor(corFundo)
             textSize = 14f
@@ -1086,9 +1088,10 @@ class MainActivity : Activity() {
             setHorizontallyScrolling(true)
             setTextIsSelectable(true)
         }
-        editor.addTextChangedListener(RealceTypeC(editor, { arquivoAtual?.lowercase()?.let { it.endsWith(".yaml") || it.endsWith(".yml") } == true }) { texto -> verificarAoVivo(texto) })
+        val painel = Painel(vista)
+        vista.addTextChangedListener(RealceTypeC(vista, { (if (::editor.isInitialized && vista === editor) arquivoAtual else painel.ficheiro)?.lowercase()?.let { it.endsWith(".yaml") || it.endsWith(".yml") } == true }) { texto -> verificarAoVivo(texto) })
 
-        editor.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+        vista.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
             val extraBaixo = maxOf(dp(96), (bottom - top) / 4)
             val extraDireita = maxOf(dp(96), (right - left) / 4)
             if (v.paddingBottom != extraBaixo || v.paddingRight != extraDireita) {
@@ -1099,34 +1102,97 @@ class MainActivity : Activity() {
         val detectorZoom = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     tamanhoFonteEditor = (tamanhoFonteEditor * detector.scaleFactor).coerceIn(3f, 30f)
-                    editor.setTextSize(TypedValue.COMPLEX_UNIT_SP, tamanhoFonteEditor)
+                    vista.setTextSize(TypedValue.COMPLEX_UNIT_SP, tamanhoFonteEditor)
                     return true
                 }
         })
-        editor.setOnTouchListener { _, evento ->
+        vista.setOnTouchListener { _, evento ->
             detectorZoom.onTouchEvent(evento)
             detectorZoom.isInProgress
         }
-        editor.setText("")
+        vista.aoMudarDiagnosticos = { lista, desatualizado ->
+            if (::editor.isInitialized && vista === editor) {
+            barraProblemas.mostrar(lista, linhaCursor, desatualizado)
+            if (!desatualizado && (sidebarAberta || sidebarFixa())) enviarProblemasArvore()
+            }
+        }
+        vista.aoMudarLinha = { linha ->
+            if (::editor.isInitialized && vista === editor) {
+            linhaCursor = linha
+            barraProblemas.mostrar(vista.diagnosticos, linha, vista.desatualizado)
+            }
+        }
+        vista.aoTocarMarcador = { lista, x, yAbaixo, yAcima ->
+            BalaoDiagnostico.mostrar(vista, lista, x, yAbaixo, yAcima)
+        }
 
-        tela.addView(editor, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        vista.setTextSize(TypedValue.COMPLEX_UNIT_SP, tamanhoFonteEditor)
+        vista.setOnFocusChangeListener { _, comFoco -> if (comFoco) ativarPainel(painel) }
+        instalarMenuSelecao(vista)
+        barrasSugestoes.addView(BarraSugestoes(this, vista), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        return painel
+    }
 
-        tela.addView(BarraSugestoes(this, editor), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    private fun ativarPainel(novo: Painel) {
+        if (!::paineis.isInitialized || aDividir || novo.editor === editor) return
+        salvarAutomatico()
+        paineis.ativo.ficheiro = arquivoAtual
+        fecharMenuSelecao()
+        BalaoDiagnostico.fechar()
+        for (i in 0 until barrasSugestoes.childCount) barrasSugestoes.getChildAt(i).visibility = View.GONE
+        editor = novo.editor
+        arquivoAtual = novo.ficheiro
+        paineis.marcar(novo)
+        recarregarDoDisco()
+        barraProblemas.mostrar(editor.diagnosticos, linhaCursor, editor.desatualizado)
+        carregarListaArquivos(false)
+    }
+
+    /** O mesmo ficheiro pode ter mudado noutro painel ou na árvore. */
+    private fun recarregarDoDisco() {
+        val nome = arquivoAtual ?: return
+        if (EXTENSOES_IMAGEM.containsMatchIn(nome)) return
+        val f = resolver(nome)
+        if (f == null || !f.isFile) {
+            arquivoAtual = null
+            return
+        }
+        val texto = f.readText()
+        if (texto == editor.text.toString()) return
+        editor.setText(texto)
+        editor.limparDiagnosticos()
+        thread(isDaemon = true) { verificarAoVivo(texto) }
+    }
+
+    private fun dividirEditor(linhas: Int, colunas: Int) {
+        mostrarAba(0)
+        salvarAutomatico()
+        paineis.ativo.ficheiro = arquivoAtual
+        aDividir = true
+        val novos = paineis.dividir(linhas, colunas)
+        aDividir = false
+        novos.forEach { p ->
+            p.ficheiro = arquivoAtual
+            if (arquivoAtual != null) p.editor.setText(editor.text.toString())
+        }
+        if (!paineis.visivel(paineis.ativo)) ativarPainel(paineis.paineis[0])
+        editor.requestFocus()
+    }
+
+    private fun construirTelaCodigo(): View {
+        val tela = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        barrasSugestoes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        paineis = PaineisEditor(this) { criarPainel() }
+        editor = paineis.ativo.editor
+        tela.addView(paineis, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        tela.addView(barrasSugestoes, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         barraProblemas = BarraProblemas(this).apply { aoToque = { abrirFolhaProblemas() } }
         tela.addView(barraProblemas, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        editor.aoMudarDiagnosticos = { lista, desatualizado ->
-            barraProblemas.mostrar(lista, linhaCursor, desatualizado)
-            if (!desatualizado && (sidebarAberta || sidebarFixa())) enviarProblemasArvore()
-        }
-        editor.aoMudarLinha = { linha ->
-            linhaCursor = linha
-            barraProblemas.mostrar(editor.diagnosticos, linha, editor.desatualizado)
-        }
-        editor.aoTocarMarcador = { lista, x, yAbaixo, yAcima ->
-            BalaoDiagnostico.mostrar(editor, lista, x, yAbaixo, yAcima)
-        }
 
         return tela
     }

@@ -154,6 +154,8 @@ class DesktopUi(private val contexto: Context, private val acao: (String) -> Uni
         botao(IconeVs.PROBLEMAS, "Problemas", "problemas")
         copiarRetrato = botao(IconeVs.COPIAR, "Copiar codigo gerado", "copiarGerado").second
         copiarRetrato.visibility = View.GONE
+        barra.addView(menu("Dividir", "Um painel" to "painel1", "Duas colunas" to "colunas", "Duas linhas" to "linhas", "Grade" to "grade"),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
         return barra
     }
 
@@ -211,7 +213,7 @@ class DesktopUi(private val contexto: Context, private val acao: (String) -> Uni
         listOf(
             menu("Ficheiro", "Novo ficheiro" to "novo", "Nova pasta" to "pasta", "Guardar" to "guardar", "Importar" to "importar"),
             menu("Editar", "Desfazer" to "desfazer", "Refazer" to "refazer", "Comentar linha" to "comentar", "Selecionar tudo" to "tudo", "Copiar codigo gerado" to "copiarGerado"),
-            menu("Ver", "Explorador" to "explorador", "Codigo" to "codigo", "Codigo gerado" to "gerado", "Problemas" to "problemas"),
+            menu("Ver", "Explorador" to "explorador", "Codigo" to "codigo", "Codigo gerado" to "gerado", "Problemas" to "problemas", "Um painel" to "painel1", "Duas colunas" to "colunas", "Duas linhas" to "linhas", "Grade" to "grade"),
             menu("Executar", "Executar programa" to "executar")
         ).forEach { barra.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, altura)) }
 

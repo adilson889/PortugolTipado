@@ -929,7 +929,7 @@ function menuDoCabecalho(ancora) {
 
 function dialogoNovoFicheiro(pasta) {
   mostrarDialogo('Novo ficheiro',
-    '<input id="campo-nome" class="campo" placeholder="programa.port" autocomplete="off" autocapitalize="off"><div class="campo-erro" id="campo-erro"></div>',
+    '<input id="campo-nome" class="campo" placeholder="programa.port ou pasta/sub/programa.port" autocomplete="off" autocapitalize="off"><div class="campo-erro" id="campo-erro"></div>',
     '<button class="btn-cx" data-acao="fechar-camada">Cancelar</button><button class="btn-cx primario" data-acao="confirmar-novo-ficheiro">Criar</button>',
     { pasta: pasta }, 'em ' + (pasta || 'raiz do projeto'));
   $('campo-nome').focus();
@@ -943,7 +943,7 @@ function dialogoNovaPasta(pasta) {
 }
 function dialogoSalvarComo(pasta) {
   mostrarDialogo('Salvar como',
-    '<input id="campo-nome" class="campo" placeholder="programa.port" autocomplete="off" autocapitalize="off"><div class="campo-erro" id="campo-erro"></div>',
+    '<input id="campo-nome" class="campo" placeholder="programa.port ou pasta/sub/programa.port" autocomplete="off" autocapitalize="off"><div class="campo-erro" id="campo-erro"></div>',
     '<button class="btn-cx" data-acao="fechar-camada">Cancelar</button><button class="btn-cx primario" data-acao="confirmar-salvar-como">Salvar</button>',
     { pasta: pasta }, 'em ' + (pasta || 'raiz do projeto'));
   $('campo-nome').focus();
@@ -1037,17 +1037,17 @@ const ACOES = {
   'confirmar-salvar-como': () => {
     let nome = lerCampo();
     if (!nome) return erroCampo('Escreve um nome.');
-    if (nome.lastIndexOf('.') <= 0) nome += '.port';
-    const e = modelo.validarNome(nome, false);
-    if (e) return erroCampo(e);
-    const pasta = camadaAtual.ctx.pasta;
-    const caminho = modelo.juntar(pasta, nome);
-    if (tem(F, caminho)) return erroCampo('Já existe um ficheiro com esse nome.');
+    const ultimo = nome.slice(nome.lastIndexOf('/') + 1);
+    if (ultimo && ultimo.lastIndexOf('.') <= 0) nome += '.port';
+    // valida o caminho e as pastas como num ficheiro novo, sem o aplicar
+    const r = modelo.opCriarFicheiro(F, camadaAtual.ctx.pasta, nome);
+    if (!r.ok) return erroCampo(r.erro);
+    const caminho = r.abrir;
     fecharCamada();
-    if (pasta) abertas.add(pasta);
+    revelar(caminho);
     const p = ponte();
     if (p && p.salvarComo) p.salvarComo(caminho);
-    mostrarToast('Salvo: ' + nome, false);
+    mostrarToast('Salvo: ' + caminho, false);
   },
   'confirmar-nova-pasta': () => {
     const r = modelo.opCriarPasta(F, camadaAtual.ctx.pasta, lerCampo());
