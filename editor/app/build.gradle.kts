@@ -6,6 +6,15 @@ plugins {
 }
 
 android {
+    // Chave só para os APK de teste: fixa, para as atualizações instalarem por cima.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("teste.jks")
+            storePassword = "android"
+            keyAlias = "teste"
+            keyPassword = "android"
+        }
+    }
     namespace = "co.adilson889.typec"
     compileSdk = 37
 
@@ -18,6 +27,9 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".dev"
+        }
         getByName("release") {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
