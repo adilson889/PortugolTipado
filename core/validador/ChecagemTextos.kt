@@ -7,7 +7,7 @@ import co.adilson889.typec.ast.*
  * Nada que viva mais tempo pode ficar a apontar para ele.
  * 'nivel' 0 = vive para além da função; quanto maior, mais depressa morre.
  */
-class ChecagemTextos(private val fonte: String) {
+class ChecagemTextos(private val fonte: String, private val conferirLiterais: Boolean = true) {
 
     private class Variavel(val tipo: Tipo, val nivel: Int, val parametro: Boolean, var conteudo: Int = 0)
 
@@ -80,6 +80,36 @@ class ChecagemTextos(private val fonte: String) {
         else -> null
     }
 
+    /** O que vai entre chavetas tem de bater com a estrutura: senão o C sai errado. */
+    private fun conferirLiteral(destino: Tipo, valor: No, linha: Int) {
+        val simples = !destino.ehArray && !destino.ehArray2D
+        val nome = destino.nomeStruct
+        if (valor is ArrayLiteral) {
+            if (!simples) {
+                val elemento = destino.copy(ehArray = destino.ehArray2D, ehArray2D = false, tamanhoFixo = destino.tamanhoFixo2, tamanhoFixo2 = null)
+                valor.valores.forEach { conferirLiteral(elemento, it, linha) }
+                return
+            }
+            val campos = estruturas[nome]?.campos ?: erro(linha, "as chavetas só servem para arrays e estruturas")
+            if (valor.valores.size != campos.size)
+                erro(linha, "a estrutura '$nome' tem ${campos.size} campo(s) e recebeu ${valor.valores.size}")
+            campos.zip(valor.valores).forEach { (campo, v) -> conferirLiteral(campo.tipo, v, linha) }
+            return
+        }
+        val origem = when (valor) {
+            is Numero -> Tipo(valor.tipo)
+            is Texto -> Tipo(TipoDado.TEXTO)
+            is Caractere -> Tipo(TipoDado.CARACTERE)
+            is Logico -> Tipo(TipoDado.LOGICO)
+            else -> tipoDe(valor)
+        } ?: return
+        val reais = setOf(TipoDado.REAL, TipoDado.DUPLO, TipoDado.DUPLO_LONGO)
+        val outros = setOf(TipoDado.TEXTO, TipoDado.CARACTERE, TipoDado.LOGICO)
+        val serve = simples && nome == origem.nomeStruct && (nome != null || destino.base == origem.base ||
+            (destino.base !in outros && origem.base !in outros && (destino.base in reais || origem.base !in reais)))
+        if (!serve) erro(linha, "um valor entre chavetas não é do tipo do campo ou do elemento")
+    }
+
     private fun exigirEscrevivel(no: No, linha: Int) {
         val t = tipoDe(no)
         val linha2D = no is AcessoIndice && tipoDe(no.array)?.ehArray2D == true
@@ -96,6 +126,7 @@ class ChecagemTextos(private val fonte: String) {
 
     private fun declarar(no: DeclaracaoVariavel) {
         no.valorInicial?.let { ver(it) }
+        (no.valorInicial as? ArrayLiteral)?.takeIf { conferirLiterais }?.let { conferirLiteral(no.tipo, it, no.linha) }
         val variavel = Variavel(no.tipo, nivel, false)
         val inicial = if (temTexto(no.tipo)) vida(no.valorInicial) else 0
         val buffer = no.tipo.base == TipoDado.TEXTO && no.tipo.nomeStruct == null &&

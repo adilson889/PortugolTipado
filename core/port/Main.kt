@@ -101,7 +101,7 @@ fun main(args: Array<String>) {
         val pacotes = (pastaPacotes ?: System.getenv("PORT_PACOTES"))?.let { File(it) }
             ?: File(File(entrada).absoluteFile.parentFile, "pacotes")
         val resolucao = Resolvedor(pacotes).resolver(programa, fonte, File(entrada))
-        Validador(fonte).validar(resolucao.programa, resolucao.modulos)
+        Validador(fonte, conferirLiterais = !tipagemSeguraV2).validar(resolucao.programa, resolucao.modulos)
         if (tipagemSeguraV2) {
             co.adilson889.typec.validador.ChecagemSeguraV2(fonte)
                 .validar(resolucao.programa, resolucao.modulos)

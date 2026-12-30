@@ -27,7 +27,8 @@ ErroTypeC(mensagem, linha, extrairLinha(fonte, linha), palavra, sugestao)
 
 class Validador(
     private val fonte: String,
-    private val nomeArquivo: String = "main.port" // usado nas mensagens de erro (ver ErroTypeC) — importante em módulos, onde o arquivo com erro nem sempre é o principal
+    private val nomeArquivo: String = "main.port", // usado nas mensagens de erro (ver ErroTypeC) — importante em módulos, onde o arquivo com erro nem sempre é o principal
+    private val conferirLiterais: Boolean = true
 ) {
 
     private val escopos = mutableListOf<MutableMap<String, Tipo>>()
@@ -159,7 +160,7 @@ class Validador(
         if (erros.isEmpty()) registrandoErros { ChecagemArrays(fonte).validar(programa, modulos) }
         if (erros.isEmpty()) registrandoErros { ChecagemContratos(fonte).validar(programa, modulos) }
         if (erros.isEmpty()) registrandoErros { ChecagemOrdem(fonte).validar(programa, modulos) }
-        if (erros.isEmpty()) registrandoErros { ChecagemTextos(fonte).validar(programa, modulos) }
+        if (erros.isEmpty()) registrandoErros { ChecagemTextos(fonte, conferirLiterais).validar(programa, modulos) }
         return erros.sortedBy { it.linha }
     }
 

@@ -984,9 +984,11 @@ class Parser(
                     if (verifica(TipoToken.PARENTESE_ESQ)) {
                         avancar()
                         val argumentos = mutableListOf(expressao)
+                        // 'turma.acrescente({...})' aceita a estrutura escrita no próprio sítio
+                        fun argumento() = if (campo.texto == "acrescente") parsearValorDeInicializador() else parsearExpressao()
                         if (!verifica(TipoToken.PARENTESE_DIR)) {
-                            argumentos.add(parsearExpressao())
-                            while (consumirSeExistir(TipoToken.VIRGULA)) argumentos.add(parsearExpressao())
+                            argumentos.add(argumento())
+                            while (consumirSeExistir(TipoToken.VIRGULA)) argumentos.add(argumento())
                         }
                         consumir(TipoToken.PARENTESE_DIR, "esperado ')' para fechar a chamada do método")
                         ChamadaFuncao("." + campo.texto, argumentos, linha)
