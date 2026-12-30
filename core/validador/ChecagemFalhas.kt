@@ -9,6 +9,8 @@ class ChecagemFalhas(private val fonte: String) {
     fun validar(programa: Programa, modulos: List<Programa>) {
         funcoes = (modulos.flatMap { it.declaracoesGlobais } + programa.declaracoesGlobais)
             .filterIsInstance<DeclaracaoFuncao>().associateBy { it.nome }
+        funcoes = mapOf("interprete_inteiro" to TipoDado.INTEIRO, "interprete_decimal" to TipoDado.DUPLO)
+            .mapValues { (nome, tipo) -> DeclaracaoFuncao(Tipo(tipo), nome, emptyList(), null, null, 0, falivel = true) } + funcoes
         programa.declaracoesGlobais.filterIsInstance<DeclaracaoFuncao>().forEach { f -> f.corpo?.forEach { ver(it) } }
         programa.inicio?.comandos?.forEach { ver(it) }
     }

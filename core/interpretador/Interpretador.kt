@@ -863,8 +863,32 @@ class Interpretador(
                 val dados = arg(1) as Valor.Array
                 val n = inteiroDe(arg(2)).toInt()
                 if (n < 0 || n > dados.itens.size) throw ErroExecucao("não há $n octetos para gravar", chamada.linha)
-                Valor.Logico(runCatching { f.writeBytes(ByteArray(n) { inteiroDe(dados.itens[it]).toByte() }) }.isSuccess)
+                val temporario = java.io.File(f.path + ".tc_tmp")
+                Valor.Logico(runCatching {
+                    temporario.writeBytes(ByteArray(n) { inteiroDe(dados.itens[it]).toByte() })
+                    if (!temporario.renameTo(f)) { temporario.delete(); error("renomear") }
+                }.isSuccess)
             }
+            "interprete_inteiro", "interprete_decimal" -> if (chamada.nome in funcoes) null else {
+                val t = ((arg(0) as? Valor.Texto)?.v ?: "").trim()
+                if (chamada.nome == "interprete_inteiro") {
+                    val n = t.toIntOrNull()
+                    ultimoErro = if (n != null) null
+                        else if (t.matches(Regex("[+-]?\\d+"))) "o número não cabe num inteiro"
+                        else "o texto não é um número inteiro"
+                    Valor.Inteiro((n ?: 0).toLong())
+                } else {
+                    val n = t.toDoubleOrNull()?.takeIf { t.none { c -> c in "xXnNdDfF" } && it.isFinite() }
+                    ultimoErro = if (n != null) null else "o texto não é um número"
+                    Valor.Decimal(n ?: 0.0)
+                }
+            }
+            "conte_caracteres" -> if (chamada.nome in funcoes) null else {
+                val t = (arg(0) as? Valor.Texto)?.v ?: ""
+                Valor.Inteiro(t.codePointCount(0, t.length).toLong())
+            }
+            "utf8_valido" -> if (chamada.nome in funcoes) null else
+                Valor.Logico(((arg(0) as? Valor.Texto)?.v ?: "").none { it == '\uFFFD' })
             "corte" -> if (chamada.nome in funcoes) null else Valor.Inteiro(inteiroDe(arg(0)) and 0xFF)
             "octeto_de" -> if (chamada.nome in funcoes) null else Valor.Inteiro(inteiroDe(arg(0)).also {
                 if (it !in 0..255) throw ErroExecucao("o valor não cabe num octeto", chamada.linha)

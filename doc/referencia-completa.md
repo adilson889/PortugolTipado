@@ -231,12 +231,28 @@ inicio() {
 
 Um tipo opaco é um ponteiro no C (`FILE*`). Só se guarda, passa a funções e testa com `existe`. Não tem contas, não se escreve nem se lê, e ainda não pode ser array nem campo de estrutura.
 
-Um `.declare.port` (ou o próprio programa) também pode incluir um ficheiro `.c` teu. O conteúdo é copiado para o C gerado:
+Um `.declare.port` (ou o próprio programa) também pode incluir um ficheiro `.c` teu. O conteúdo é copiado para o C gerado.
 
+`x.c`:
+
+```c
+#include <stdio.h>
+
+void saudar(const char *nome) {
+    printf("ola %s\n", nome);
+}
 ```
+
+`programa.port`:
+
+```portugol
 inclua "x.c"
 
 funcao saudar(texto nome): vazio
+
+funcao inicio() {
+    saudar("Adilson")     // ola Adilson
+}
 ```
 
 O validador confere as chamadas pela declaração, mas não verifica o código C. O interpretador não executa C.
@@ -629,7 +645,18 @@ inteiro turma[5]
 
 O índice começa em `0`.
 
-`texto nomes[50]` são 50 textos, não um texto de 50 letras. `escreva` não aceita um array inteiro: escreve um elemento de cada vez.
+`texto nomes[50]` são 50 textos, não um texto de 50 letras.
+
+`escreva` não aceita um array inteiro:
+
+```portugol
+texto nomes[2] = {"Ana", "Rui"}
+escreva(nomes)          // erro
+escreva(nomes[0], "\n")  // certo
+para cada (texto n em nomes) {
+    escreva(n, "\n")     // certo
+}
+```
 
 ### Duas dimensões
 
@@ -909,14 +936,36 @@ Os operadores de bits também aceitam `inteiro positivo` e `octeto`. Nestes, `<<
 
 ## Ficheiros binários
 
+Trabalham com arrays de `octeto`.
+
+| Função | Devolve |
+|---|---|
+| `tamanho_do_ficheiro(nome)` | tamanho em octetos, ou `-1` se falhar |
+| `leia_ficheiro(nome, dados)` | octetos lidos (até ao tamanho do array), ou `-1` |
+| `grave_ficheiro(nome, dados, quantos)` | `verdadeiro` se gravou |
+
 ```portugol
-inteiro n = tamanho_do_ficheiro("a.bin")     // -1 se falhar
-octeto dados[] = aloque(n)
-inteiro lidos = leia_ficheiro("a.bin", dados) // -1 se falhar
-logico ok = grave_ficheiro("b.bin", dados, lidos)
+funcao inicio() {
+    octeto ola[3] = {111, 108, 97}
+    se (!grave_ficheiro("ola.txt", ola, 3)) {
+        escreva("não consegui gravar\n")
+        retorne
+    }
+
+    inteiro n = tamanho_do_ficheiro("ola.txt")
+    se (n <= 0) {
+        retorne
+    }
+    octeto dados[] = aloque(n)
+    adie libere(dados)
+    inteiro lidos = leia_ficheiro("ola.txt", dados)
+    escreva("lidos: ", lidos, "\n")     // lidos: 3
+}
 ```
 
-Trabalham com arrays de `octeto`. `grave_ficheiro` pára se pedires mais octetos do que o array tem.
+### Gravação segura
+
+`grave_ficheiro` escreve primeiro em `nome.tc_tmp` e só no fim troca pelo original. Se o programa parar ou o disco encher a meio, o ficheiro antigo fica inteiro. Pedir mais octetos do que o array tem pára o programa. No Windows a troca apaga o antigo antes de renomear, por isso não é totalmente atómica.
 
 ## adie
 
@@ -982,19 +1031,69 @@ Uma função com retorno tem de acabar em `retorne` em todos os caminhos (ou `fa
 
 ## lista
 
-Um array que cresce sozinho.
+Array que cresce sozinho. Começa vazia e acrescenta-se com `acrescente`. Guarda números, caracteres, lógicos ou estruturas. Cada índice é verificado em execução.
 
 ```portugol
-lista inteiro v
-adie libere(v)
-v.acrescente(10)
-escreva(tamanho_de(v), " ", v[0], "\n")
+funcao inicio() {
+    lista inteiro notas
+    adie libere(notas)
+    notas.acrescente(15)
+    notas.acrescente(18)
+    para cada (inteiro n em notas) {
+        escreva(n, "\n")
+    }
+    escreva("total: ", tamanho_de(notas), "\n")
+}
 ```
 
-Começa vazia, os índices são verificados e passa-se a um parâmetro array como qualquer outro. Guarda números, caracteres, lógicos ou estruturas. A estrutura entra por cópia; os textos dos campos não são copiados, por isso têm de viver tanto como a lista. Podes acrescentar uma variável ou escrever a estrutura no próprio sítio: `turma.acrescente({"Ana", 17})`. Para outra função acrescentar, recebe-a com `altere lista`:
+Saída: `15`, `18`, `total: 2`.
+
+### Lista de estruturas
 
 ```portugol
-funcao junte_um(altere lista octeto v, octeto x): vazio {
+estrutura Aluno {
+    texto nome
+    inteiro nota
+}
+
+funcao inicio() {
+    lista Aluno turma
+    adie libere(turma)
+
+    Aluno a = {"Ana", 17}
+    turma.acrescente(a)             // entra uma cópia
+    turma.acrescente({"Rui", 12})   // ou escrita no próprio sítio
+
+    a.nota = 0                      // não muda o que está na lista
+    para cada (Aluno x em turma) {
+        escreva(x.nome, ": ", x.nota, "\n")
+    }
+}
+```
+
+Saída:
+
+```
+Ana: 17
+Rui: 12
+```
+
+Os textos dos campos não são copiados, só apontados. Um texto local de um bloco interior não pode entrar numa lista de fora:
+
+```portugol
+se (verdadeiro) {
+    texto n
+    leia(n)
+    turma.acrescente({n, 10})   // erro: 'turma' vive mais tempo do que o texto
+}
+```
+
+### Passar a uma função
+
+Para a função poder acrescentar, recebe a lista com `altere lista`:
+
+```portugol
+funcao junte_um(altere lista inteiro v, inteiro x): vazio {
     v.acrescente(x)
 }
 ```
@@ -1004,6 +1103,53 @@ A mesma lista não pode ir noutro argumento dessa chamada, e só quem a criou a 
 ## Intervalos
 
 `para cada (inteiro i em 0..n)` percorre de 0 a n-1. O fim é calculado uma só vez.
+
+## Converter texto em número
+
+`interprete_inteiro(t)` e `interprete_decimal(t)` são `falivel`: chamam-se sempre com `tente`, e um texto inválido é um erro, não um zero.
+
+```portugol
+funcao inicio() {
+    texto t
+    escreva("Idade: ")
+    leia(t)
+    inteiro idade = tente interprete_inteiro(t) senao (erro) {
+        escreva(erro, "\n")
+        retorne
+    }
+    escreva("Para o ano: ", idade + 1, "\n")
+}
+```
+
+| Entrada | Resultado |
+|---|---|
+| `" 42 "` | `42` |
+| `"abc"` ou `"12x"` | erro: `o texto não é um número inteiro` |
+| `"99999999999"` | erro: `o número não cabe num inteiro` |
+
+`interprete_decimal` devolve `duplo` e usa ponto: `"2.5"`.
+
+`converta_inteiro` e `converta_decimal` continuam a existir para programas antigos, mas devolvem `0` em silêncio quando o texto é inválido. Em código novo usa `interprete_`.
+
+## Texto UTF-8
+
+Um `texto` é uma sequência de octetos, e letras como `ç` e `ã` ocupam dois.
+
+| Função | Devolve |
+|---|---|
+| `conte_caracteres(t)` | número de caracteres (pontos de código) |
+| `utf8_valido(t)` | `falso` se os octetos não forem UTF-8 válido |
+
+```portugol
+funcao inicio() {
+    texto palavra = "ação"
+    se (utf8_valido(palavra)) {
+        escreva(conte_caracteres(palavra), "\n")   // 4
+    }
+}
+```
+
+`tamanho(palavra)`, da biblioteca `texto`, conta octetos e dá `6`. Um acento escrito como marca separada conta como mais um caractere.
 
 ## teste
 

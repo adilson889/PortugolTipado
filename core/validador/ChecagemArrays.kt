@@ -214,6 +214,12 @@ class ChecagemArrays(private val fonte: String) {
     }
 
     private fun ficheiro(no: ChamadaFuncao) {
+        if (no.nome in setOf("interprete_inteiro", "interprete_decimal", "conte_caracteres", "utf8_valido")) {
+            val texto = no.argumentos.singleOrNull() ?: erro(no.linha, "'${no.nome}' recebe 1 argumento")
+            if (texto !is Texto && tipoDe(texto)?.let { it.base == TipoDado.TEXTO && it.nomeStruct == null && !it.ehArray } != true)
+                erro(no.linha, "'${no.nome}' recebe um 'texto'")
+            return
+        }
         val quantos = mapOf("tamanho_do_ficheiro" to 1, "leia_ficheiro" to 2, "grave_ficheiro" to 3)[no.nome] ?: return
         if (no.argumentos.size != quantos) erro(no.linha, "'${no.nome}' recebe $quantos argumento(s)")
         val caminho = no.argumentos[0]

@@ -1094,7 +1094,9 @@ class Transpilador(
         "some_em_volta" to TipoDado.INTEIRO_POSITIVO, "subtraia_em_volta" to TipoDado.INTEIRO_POSITIVO,
         "multiplique_em_volta" to TipoDado.INTEIRO_POSITIVO,
         "tamanho_do_ficheiro" to TipoDado.INTEIRO, "leia_ficheiro" to TipoDado.INTEIRO,
-        "grave_ficheiro" to TipoDado.LOGICO
+        "grave_ficheiro" to TipoDado.LOGICO,
+        "interprete_inteiro" to TipoDado.INTEIRO, "interprete_decimal" to TipoDado.DUPLO,
+        "conte_caracteres" to TipoDado.INTEIRO, "utf8_valido" to TipoDado.LOGICO
     )
 
     private val ficheirosUsados = linkedSetOf<String>()
@@ -1120,10 +1122,54 @@ class Transpilador(
             "    if (quantos < 0 || quantos > tamanho) {\n" +
             "        fprintf(stderr, \"Linha %d: não há %d octetos para gravar.\\n\", linha, quantos);\n" +
             "        exit(1);\n    }\n" +
-            "    FILE *f = fopen(nome, \"wb\");\n" +
-            "    if (f == NULL) return 0;\n" +
+            "    char *temporario = malloc(strlen(nome) + 8);\n" +
+            "    if (temporario == NULL) return 0;\n" +
+            "    strcpy(temporario, nome);\n    strcat(temporario, \".tc_tmp\");\n" +
+            "    FILE *f = fopen(temporario, \"wb\");\n" +
+            "    if (f == NULL) { free(temporario); return 0; }\n" +
             "    int certo = fwrite(dados, 1, (size_t) quantos, f) == (size_t) quantos;\n" +
-            "    return fclose(f) == 0 && certo;\n}\n\n"
+            "    if (fclose(f) != 0) certo = 0;\n" +
+            "#ifdef _WIN32\n    if (certo) remove(nome);\n#endif\n" +
+            "    if (certo) certo = rename(temporario, nome) == 0;\n" +
+            "    if (!certo) remove(temporario);\n" +
+            "    free(temporario);\n" +
+            "    return certo;\n}\n\n",
+        "interprete_inteiro" to
+            "static const char *tc_interprete_inteiro(const char *texto, int *valor) {\n" +
+            "    char *fim;\n    errno = 0;\n    long n = strtol(texto, &fim, 10);\n" +
+            "    if (fim == texto) return \"o texto não é um número inteiro\";\n" +
+            "    while (isspace((unsigned char) *fim)) fim++;\n" +
+            "    if (*fim != '\\0') return \"o texto não é um número inteiro\";\n" +
+            "    if (errno == ERANGE || n < INT_MIN || n > INT_MAX) return \"o número não cabe num inteiro\";\n" +
+            "    *valor = (int) n;\n    return NULL;\n}\n\n",
+        "interprete_decimal" to
+            "static const char *tc_interprete_decimal(const char *texto, double *valor) {\n" +
+            "    char *fim;\n    errno = 0;\n    double n = strtod(texto, &fim);\n" +
+            "    if (fim == texto || strpbrk(texto, \"xXnN\") != NULL) return \"o texto não é um número\";\n" +
+            "    while (isspace((unsigned char) *fim)) fim++;\n" +
+            "    if (*fim != '\\0') return \"o texto não é um número\";\n" +
+            "    if (errno == ERANGE) return \"o número não cabe num duplo\";\n" +
+            "    *valor = n;\n    return NULL;\n}\n\n",
+        "conte_caracteres" to
+            "static int tc_conte_caracteres(const char *texto) {\n" +
+            "    int n = 0;\n    for (; *texto != '\\0'; texto++)\n" +
+            "        if (((unsigned char) *texto & 0xC0) != 0x80) n++;\n" +
+            "    return n;\n}\n\n",
+        "utf8_valido" to
+            "static int tc_utf8_valido(const char *texto) {\n" +
+            "    const unsigned char *s = (const unsigned char *) texto;\n" +
+            "    while (*s != 0) {\n" +
+            "        int resto;\n        unsigned long c, minimo;\n" +
+            "        if (*s < 0x80) { s++; continue; }\n" +
+            "        if ((*s & 0xE0) == 0xC0) { resto = 1; c = *s & 0x1F; minimo = 0x80; }\n" +
+            "        else if ((*s & 0xF0) == 0xE0) { resto = 2; c = *s & 0x0F; minimo = 0x800; }\n" +
+            "        else if ((*s & 0xF8) == 0xF0) { resto = 3; c = *s & 0x07; minimo = 0x10000; }\n" +
+            "        else return 0;\n" +
+            "        for (s++; resto > 0; resto--, s++) {\n" +
+            "            if ((*s & 0xC0) != 0x80) return 0;\n" +
+            "            c = (c << 6) | (*s & 0x3F);\n        }\n" +
+            "        if (c < minimo || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return 0;\n" +
+            "    }\n    return 1;\n}\n\n"
     )
 
     private val AUX_ALOCAR =
@@ -1468,9 +1514,18 @@ class Transpilador(
         if (assinatura == null && chamada.nome in tiposEmbutidos) {
             val partes = chamada.argumentos.map { transpilarExpressao(it, parametrosAlterarDoEscopoAtual) }
             cabecalhosAutomaticos.add("stdint")
+            if (chamada.nome.startsWith("interprete_")) {
+                ficheirosUsados.add(chamada.nome)
+                listOf("stdio", "stdlib", "string", "ctype", "errno", "limits", "stddef").forEach { cabecalhosAutomaticos.add(it) }
+                return "tc_${chamada.nome}(${partes[0]}, &$destinoTentativa)"
+            }
+            if (chamada.nome == "conte_caracteres" || chamada.nome == "utf8_valido") {
+                ficheirosUsados.add(chamada.nome)
+                return "tc_${chamada.nome}(${partes[0]})"
+            }
             if (chamada.nome in AUX_FICHEIROS) {
                 ficheirosUsados.add(chamada.nome)
-                listOf("stdio", "stdlib").forEach { cabecalhosAutomaticos.add(it) }
+                listOf("stdio", "stdlib", "string").forEach { cabecalhosAutomaticos.add(it) }
                 if (chamada.nome == "tamanho_do_ficheiro") {
                     cabecalhosAutomaticos.add("limits")
                     return "tc_tamanho_do_ficheiro(${partes[0]})"

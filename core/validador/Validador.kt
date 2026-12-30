@@ -217,7 +217,8 @@ class Validador(
         funcoesDeclaradas.add("tamanho_de")
         funcoesDeclaradas.addAll(listOf("@fatia", "@falhe", "@falhou", "@erro", "@lista", "@crescer", "@ultimo", "@reprovado"))
         funcoesDeclaradas.addAll(listOf("octeto_de", "corte", "some_em_volta", "subtraia_em_volta", "multiplique_em_volta"))
-        funcoesDeclaradas.addAll(listOf("tamanho_do_ficheiro", "leia_ficheiro", "grave_ficheiro"))
+        funcoesDeclaradas.addAll(listOf("tamanho_do_ficheiro", "leia_ficheiro", "grave_ficheiro",
+            "interprete_inteiro", "interprete_decimal", "conte_caracteres", "utf8_valido"))
         entrarEscopo()
         externas.filterIsInstance<DeclaracaoVariavel>().forEach { declararVariavel(it.nome, it.tipo, true) }
         if (externas.any { it is DeclaracaoTipo }) funcoesDeclaradas.add("existe")
