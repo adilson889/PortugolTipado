@@ -80,6 +80,14 @@ A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e t
 | Erro devolvido e ignorado | não compila |
 | Caso esquecido numa enumeração | não compila |
 
+## Exemplos
+
+| Pasta | Descrição | Autor |
+|---|---|---|
+| [destaque](exemplos/destaque) | Lê pacotes de dados e recusa tamanhos falsos ou somas erradas | Adilson Rafael |
+| [qr-code](exemplos/qr-code) | Gera um QR code e grava-o em PNG, sem bibliotecas | Mente Mirante (mirante666) |
+| [zlib](exemplos/zlib) | zlib simplificada: comprime em blocos diretos e descomprime Huffman fixo | Adilson Rafael |
+
 ## Exemplo
 
 Ler dados que vêm de fora é onde o C mais falha. Aqui, um tamanho falso é um erro que tem de ser tratado:
