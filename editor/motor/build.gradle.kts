@@ -18,7 +18,7 @@ application {
 sourceSets {
     main {
         kotlin.srcDir("../../core")
-        kotlin.exclude("port/**", "build/**")
+        kotlin.exclude("port/**", "build/**", "**/*.kts")
     }
 }
 
