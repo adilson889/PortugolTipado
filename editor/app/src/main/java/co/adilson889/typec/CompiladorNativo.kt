@@ -89,7 +89,8 @@ class CompiladorNativo(private val context: Context) {
     fun executar(
         codigoC: String,
         pastaDoProjeto: File,
-        graficos: ExecucaoGrafica? = null
+        graficos: ExecucaoGrafica? = null,
+        aoCompilado: (Boolean, String) -> Unit = { _, _ -> }
     ): String {
         val pacote = pacote() ?: return "Falta o compilador: instala o plugin NDK."
         val libs = pasta(pacote)
@@ -117,7 +118,9 @@ class CompiladorNativo(private val context: Context) {
                 fonte.path
             ) + extras + listOf("-lm", "-o", programa.path), trabalho, libs, 120
         )
-        if (codigo != 0 || !programa.isFile) return "A compilação falhou:\n$mensagens"
+        val certo = codigo == 0 && programa.isFile
+        aoCompilado(certo, mensagens)
+        if (!certo) return "A compilação falhou:\n$mensagens"
 
         val carregador = if (Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()) "/system/bin/linker64" else "/system/bin/linker"
         if (graficos != null) return graficos.correr(listOf(carregador, programa.path), pastaDoProjeto)

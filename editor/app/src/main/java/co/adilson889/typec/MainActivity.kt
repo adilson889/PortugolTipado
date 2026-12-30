@@ -1296,6 +1296,7 @@ class MainActivity : Activity() {
     }
 
     private var janelaFlutuante: co.adilson889.typec.terminal.JanelaFlutuante? = null
+    private var painelCompilacao: PainelCompilacao? = null
 
     private fun construirTelaGerado(): View {
         codigoGeradoView = criarSaida("O codigo C gerado vai aparecer aqui.\n\nToca no icone de converter, no cabecalho.")
@@ -1354,21 +1355,32 @@ class MainActivity : Activity() {
             rodarPreview()
             return
         }
+        val painel = painelCompilacao ?: PainelCompilacao(this) { d ->
+            irParaProblema(arquivoAtual ?: chaveSemNome, d)
+        }.also { painelCompilacao = it }
+        if (painel.ocupado) {
+            painel.abrir()
+            return
+        }
         converter()
         val c = codigoGeradoView.text.toString()
         if (!c.contains("int main(")) {
-            mostrarAba(1)
+            painel.falharAntesDeCompilar(editor.diagnosticos, c)
             return
         }
-        val janela = janelaFlutuante ?: co.adilson889.typec.terminal.JanelaFlutuante(this).also { janelaFlutuante = it }
-        janela.mostrarSaida("A compilar...\n")
+        val avisos = editor.diagnosticos
+        painel.iniciar()
         val pasta = arquivoAtual?.let { resolver(it)?.parentFile } ?: pastaTypeC()
         val execucao = if (!graficos) null else co.adilson889.typec.graficos.ExecucaoGrafica(this) { parcial ->
-            runOnUiThread { janela.atualizarSaidaParcial(parcial) }
+            runOnUiThread { painel.atualizarSaida(parcial) }
         }
         kotlin.concurrent.thread {
-            val saida = runCatching { compilador.executar(c, pasta, execucao) }.getOrElse { "Erro ao compilar: ${it.message}" }
-            runOnUiThread { janela.mostrarSaida(saida) }
+            val saida = runCatching {
+                compilador.executar(c, pasta, execucao) { ok, mensagens ->
+                    runOnUiThread { painel.compilado(ok, mensagens, avisos) }
+                }
+            }.getOrElse { "Erro ao compilar: ${it.message}" }
+            runOnUiThread { painel.terminar(saida) }
         }
     }
 
