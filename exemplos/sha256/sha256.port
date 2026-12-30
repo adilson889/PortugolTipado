@@ -1,0 +1,246 @@
+
+// SHA-256 (FIPS 180-4), sem bibliotecas
+// https://github.com/adilson889/PortugolTipado
+
+const inteiro positivo K[] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
+    0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+    0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+    0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
+    0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+}
+
+funcao rode(inteiro positivo x, inteiro n): inteiro positivo {
+    se (n < 1 || n > 31) {
+        retorne x
+    }
+    retorne (x >> n) | (x << (32 - n))
+}
+
+funcao bloco(inteiro positivo h[], const octeto d[], inteiro inicio_do_bloco): vazio {
+    inteiro positivo w[64] = {0}
+    para (inteiro i = 0; i < 16; i++) {
+        para (inteiro j = 0; j < 4; j++) {
+            w[i] = (w[i] << 8) | d[inicio_do_bloco + i * 4 + j]
+        }
+    }
+    para (inteiro i = 16; i < 64; i++) {
+        inteiro positivo s0 = rode(w[i - 15], 7) ^ rode(w[i - 15], 18) ^ (w[i - 15] >> 3)
+        inteiro positivo s1 = rode(w[i - 2], 17) ^ rode(w[i - 2], 19) ^ (w[i - 2] >> 10)
+        w[i] = some_em_volta(some_em_volta(w[i - 16], s0), some_em_volta(w[i - 7], s1))
+    }
+    inteiro positivo a = h[0]
+    inteiro positivo b = h[1]
+    inteiro positivo c = h[2]
+    inteiro positivo dd = h[3]
+    inteiro positivo e = h[4]
+    inteiro positivo f = h[5]
+    inteiro positivo g = h[6]
+    inteiro positivo hh = h[7]
+    para (inteiro i = 0; i < 64; i++) {
+        inteiro positivo s1 = rode(e, 6) ^ rode(e, 11) ^ rode(e, 25)
+        inteiro positivo ch = (e & f) ^ (~e & g)
+        inteiro positivo t1 = some_em_volta(some_em_volta(hh, s1), some_em_volta(ch, some_em_volta(K[i], w[i])))
+        inteiro positivo s0 = rode(a, 2) ^ rode(a, 13) ^ rode(a, 22)
+        inteiro positivo maj = (a & b) ^ (a & c) ^ (b & c)
+        hh = g
+        g = f
+        f = e
+        e = some_em_volta(dd, t1)
+        dd = c
+        c = b
+        b = a
+        a = some_em_volta(t1, some_em_volta(s0, maj))
+    }
+    h[0] = some_em_volta(h[0], a)
+    h[1] = some_em_volta(h[1], b)
+    h[2] = some_em_volta(h[2], c)
+    h[3] = some_em_volta(h[3], dd)
+    h[4] = some_em_volta(h[4], e)
+    h[5] = some_em_volta(h[5], f)
+    h[6] = some_em_volta(h[6], g)
+    h[7] = some_em_volta(h[7], hh)
+}
+
+// acrescenta o enchimento a m e calcula o resumo em h
+funcao sha256(altere lista octeto m, inteiro positivo h[]): vazio {
+    inteiro n = tamanho_de(m)
+    m.acrescente(0x80)
+    enquanto (tamanho_de(m) % 64 != 56) {
+        m.acrescente(0)
+    }
+    // tamanho em bits, em 8 octetos
+    para (inteiro i = 0; i < 5; i++) {
+        m.acrescente(0)
+    }
+    m.acrescente(corte(n / 8192))
+    m.acrescente(corte(n / 32 % 256))
+    m.acrescente(corte(n % 32 * 8))
+    para (inteiro p = 0; p < tamanho_de(m); p += 64) {
+        bloco(h, m, p)
+    }
+}
+
+funcao mostre(const inteiro positivo h[]): vazio {
+    texto HEX = "0123456789abcdef"
+    para cada (inteiro positivo x em h) {
+        para (inteiro i = 28; i >= 0; i -= 4) {
+            inteiro positivo resto = x
+            para (inteiro j = 0; j < i; j++) {
+                resto = resto / 2
+            }
+            caractere c = HEX[resto % 16]
+            escreva(c)
+        }
+    }
+    escreva("\n")
+}
+
+teste "sha256 vazio" {
+    lista octeto m
+    adie libere(m)
+    inteiro positivo h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19}
+    sha256(m, h)
+    confirme(h[0] == 0xe3b0c442)
+    confirme(h[1] == 0x98fc1c14)
+    confirme(h[2] == 0x9afbf4c8)
+    confirme(h[3] == 0x996fb924)
+    confirme(h[4] == 0x27ae41e4)
+    confirme(h[5] == 0x649b934c)
+    confirme(h[6] == 0xa495991b)
+    confirme(h[7] == 0x7852b855)
+}
+
+teste "sha256 de abc" {
+    lista octeto m
+    adie libere(m)
+    m.acrescente(97)
+    m.acrescente(98)
+    m.acrescente(99)
+    inteiro positivo h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19}
+    sha256(m, h)
+    confirme(h[0] == 0xba7816bf)
+    confirme(h[1] == 0x8f01cfea)
+    confirme(h[2] == 0x414140de)
+    confirme(h[3] == 0x5dae2223)
+    confirme(h[4] == 0xb00361a3)
+    confirme(h[5] == 0x96177a9c)
+    confirme(h[6] == 0xb410ff61)
+    confirme(h[7] == 0xf20015ad)
+}
+
+teste "sha256 de 56 octetos" {
+    lista octeto m
+    adie libere(m)
+    m.acrescente(97)
+    m.acrescente(98)
+    m.acrescente(99)
+    m.acrescente(100)
+    m.acrescente(98)
+    m.acrescente(99)
+    m.acrescente(100)
+    m.acrescente(101)
+    m.acrescente(99)
+    m.acrescente(100)
+    m.acrescente(101)
+    m.acrescente(102)
+    m.acrescente(100)
+    m.acrescente(101)
+    m.acrescente(102)
+    m.acrescente(103)
+    m.acrescente(101)
+    m.acrescente(102)
+    m.acrescente(103)
+    m.acrescente(104)
+    m.acrescente(102)
+    m.acrescente(103)
+    m.acrescente(104)
+    m.acrescente(105)
+    m.acrescente(103)
+    m.acrescente(104)
+    m.acrescente(105)
+    m.acrescente(106)
+    m.acrescente(104)
+    m.acrescente(105)
+    m.acrescente(106)
+    m.acrescente(107)
+    m.acrescente(105)
+    m.acrescente(106)
+    m.acrescente(107)
+    m.acrescente(108)
+    m.acrescente(106)
+    m.acrescente(107)
+    m.acrescente(108)
+    m.acrescente(109)
+    m.acrescente(107)
+    m.acrescente(108)
+    m.acrescente(109)
+    m.acrescente(110)
+    m.acrescente(108)
+    m.acrescente(109)
+    m.acrescente(110)
+    m.acrescente(111)
+    m.acrescente(109)
+    m.acrescente(110)
+    m.acrescente(111)
+    m.acrescente(112)
+    m.acrescente(110)
+    m.acrescente(111)
+    m.acrescente(112)
+    m.acrescente(113)
+    inteiro positivo h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19}
+    sha256(m, h)
+    confirme(h[0] == 0x248d6a61)
+    confirme(h[1] == 0xd20638b8)
+    confirme(h[2] == 0xe5c02693)
+    confirme(h[3] == 0x0c3e6039)
+    confirme(h[4] == 0xa33ce459)
+    confirme(h[5] == 0x64ff2167)
+    confirme(h[6] == 0xf6ecedd4)
+    confirme(h[7] == 0x19db06c1)
+}
+
+funcao inicio() {
+    // 1. cria o ficheiro, "abc"
+    octeto entrada[3] = {97, 98, 99}
+    logico gravado = grave_ficheiro("entrada.bin", entrada, 3)
+    se (!gravado) {
+        escreva("não foi possível gravar o entrada.bin\n")
+        retorne
+    }
+    escreva("entrada.bin gravado\n")
+
+    // 2. lê de volta
+    octeto dados[65536] = {0}
+    inteiro lidos = leia_ficheiro("entrada.bin", dados)
+    se (lidos < 0) {
+        escreva("não consegui ler entrada.bin\n")
+        retorne
+    }
+    se (lidos == 65536) {
+        escreva("o ficheiro tem de ter menos de 64 KiB\n")
+        retorne
+    }
+    escreva("li ", lidos, " octetos\n")
+
+    // 3. hash do que foi lido
+    lista octeto m
+    adie libere(m)
+    para (inteiro i = 0; i < lidos; i++) {
+        m.acrescente(dados[i])
+    }
+    inteiro positivo h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19}
+    sha256(m, h)
+    mostre(h)
+}
