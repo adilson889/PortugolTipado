@@ -629,6 +629,8 @@ inteiro turma[5]
 
 O índice começa em `0`.
 
+`texto nomes[50]` são 50 textos, não um texto de 50 letras. `escreva` não aceita um array inteiro: escreve um elemento de cada vez.
+
 ### Duas dimensões
 
 ```

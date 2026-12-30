@@ -344,3 +344,7 @@ funcao inicio() {
         escreva("não foi possível gravar o qr.png\n")
     }
 }
+
+teste "o link cabe na versão 3" {
+    confirme(tamanho_de(LINK) <= 53)
+}

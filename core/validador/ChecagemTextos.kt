@@ -17,9 +17,11 @@ class ChecagemTextos(private val fonte: String) {
     private var escritos = setOf<String>()
     private var nivel = 0
     private var retorno: Tipo? = null
+    private var constantes = mapOf<String, Tipo>()
 
     fun validar(programa: Programa, modulos: List<Programa>) {
         val globais = modulos.flatMap { it.declaracoesGlobais } + programa.declaracoesGlobais
+        constantes = globais.filterIsInstance<DeclaracaoVariavel>().associate { it.nome to it.tipo }
         funcoes = globais.filterIsInstance<DeclaracaoFuncao>().associateBy { it.nome }
         estruturas = globais.filterIsInstance<DeclaracaoStruct>().associateBy { it.nome }
         for (f in programa.declaracoesGlobais.filterIsInstance<DeclaracaoFuncao>()) {
@@ -72,10 +74,17 @@ class ChecagemTextos(private val fonte: String) {
     }
 
     private fun tipoDe(no: No): Tipo? = when (no) {
-        is Identificador -> variaveis[no.nome]?.tipo
+        is Identificador -> variaveis[no.nome]?.tipo ?: constantes[no.nome]
         is AcessoCampo -> tipoDe(no.objeto)?.nomeStruct?.let { estruturas[it] }?.campos?.find { it.nome == no.campo }?.tipo
         is AcessoIndice -> tipoDe(no.array)?.copy(ehArray = false, ehArray2D = false)
         else -> null
+    }
+
+    private fun exigirEscrevivel(no: No, linha: Int) {
+        val t = tipoDe(no)
+        val linha2D = no is AcessoIndice && tipoDe(no.array)?.ehArray2D == true
+        if (t?.ehArray == true || t?.ehArray2D == true || linha2D)
+            erro(linha, "'escreva' não aceita um array inteiro: escreve um elemento de cada vez, com um índice ou 'para cada'")
     }
 
     private fun exigirMemoria(destino: No, linha: Int) {
@@ -146,6 +155,7 @@ class ChecagemTextos(private val fonte: String) {
                 // escrever num parâmetro 'altere' ou num array recebido chega a quem chamou
                 guardar(no.alvo, vida(no.valor), no.linha)
             }
+            is ComandoImprimir -> no.argumentos.forEach { ver(it); exigirEscrevivel(it, no.linha) }
             is ComandoLer -> { ver(no.alvo); exigirMemoria(no.alvo, no.linha) }
             is ChamadaFuncao -> chamada(no)
             is ComandoRetorna -> no.valor?.let {
