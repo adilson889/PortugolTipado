@@ -1,12 +1,13 @@
 // Uma linguagem dentro da linguagem: interpretador de Brainfuck
 
-const texto PROGRAMA = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
+inclua texto
 
 funcao inicio() {
+    texto PROGRAMA = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
     octeto fita[3000] = {0}
     inteiro p = 0
     inteiro i = 0
-    inteiro n = tamanho_de(PROGRAMA)
+    inteiro n = tamanho(PROGRAMA)
 
     enquanto (i < n) {
         caractere c = PROGRAMA[i]
@@ -35,10 +36,11 @@ funcao inicio() {
             inteiro nivel = 1
             enquanto (nivel > 0) {
                 i += passo
-                se (PROGRAMA[i] == c) {
+                caractere d = PROGRAMA[i]
+                se (d == c) {
                     nivel++
                 } senao {
-                    se (PROGRAMA[i] == '[' || PROGRAMA[i] == ']') {
+                    se (d == '[' || d == ']') {
                         nivel--
                     }
                 }
