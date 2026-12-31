@@ -1,0 +1,44 @@
+// Autómato celular (regra 30) desenhado numa imagem PBM
+
+// cabeçalho "P4\n256 128\n"
+const octeto CABECALHO[] = {80, 52, 10, 50, 53, 54, 32, 49, 50, 56, 10}
+
+funcao inicio() {
+    octeto a[256] = {0}
+    octeto b[256] = {0}
+    a[128] = 1
+
+    lista octeto img
+    adie libere(img)
+    para cada (octeto x em CABECALHO) {
+        img.acrescente(x)
+    }
+
+    para (inteiro y = 0; y < 128; y++) {
+        para (inteiro x = 0; x < 256; x += 8) {
+            inteiro v = 0
+            para (inteiro j = 0; j < 8; j++) {
+                v = v * 2 + a[x + j]
+            }
+            img.acrescente(corte(v))
+        }
+        para (inteiro x = 0; x < 256; x++) {
+            b[x] = corte(a[(x + 255) % 256] ^ (a[x] | a[(x + 1) % 256]))
+        }
+        para (inteiro x = 0; x < 256; x++) {
+            a[x] = b[x]
+        }
+    }
+
+    inteiro total = tamanho_de(img)
+    octeto ficheiro[] = aloque(total)
+    adie libere(ficheiro)
+    para (inteiro i = 0; i < total; i++) {
+        ficheiro[i] = img[i]
+    }
+    se (grave_ficheiro("regra30.pbm", ficheiro, total)) {
+        escreva("regra30.pbm gravado\n")
+    } senao {
+        escreva("não foi possível gravar\n")
+    }
+}

@@ -1,0 +1,49 @@
+// Uma linguagem dentro da linguagem: interpretador de Brainfuck
+
+const texto PROGRAMA = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
+
+funcao inicio() {
+    octeto fita[3000] = {0}
+    inteiro p = 0
+    inteiro i = 0
+    inteiro n = tamanho_de(PROGRAMA)
+
+    enquanto (i < n) {
+        caractere c = PROGRAMA[i]
+        se (c == '>') {
+            p++
+        }
+        se (c == '<') {
+            p--
+        }
+        se (c == '+') {
+            fita[p] = corte(fita[p] + 1)
+        }
+        se (c == '-') {
+            fita[p] = corte(fita[p] + 255)
+        }
+        se (c == '.') {
+            caractere s = fita[p]
+            escreva(s)
+        }
+        // saltos: procura o parêntese recto correspondente
+        se ((c == '[' && fita[p] == 0) || (c == ']' && fita[p] != 0)) {
+            inteiro passo = 1
+            se (c == ']') {
+                passo = -1
+            }
+            inteiro nivel = 1
+            enquanto (nivel > 0) {
+                i += passo
+                se (PROGRAMA[i] == c) {
+                    nivel++
+                } senao {
+                    se (PROGRAMA[i] == '[' || PROGRAMA[i] == ']') {
+                        nivel--
+                    }
+                }
+            }
+        }
+        i++
+    }
+}

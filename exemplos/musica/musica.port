@@ -1,0 +1,69 @@
+// "Ode à Alegria" gravada em WAV, onda quadrada, sem bibliotecas
+
+const inteiro NOTAS[] = {330, 330, 349, 392, 392, 349, 330, 294, 262, 262, 294, 330, 330, 294, 294}
+
+const octeto RIFF[] = {82, 73, 70, 70}
+const octeto WAVE[] = {87, 65, 86, 69, 102, 109, 116, 32}
+const octeto DADOS[] = {100, 97, 116, 97}
+
+// número em n octetos, o menos significativo primeiro
+funcao numero(inteiro v, inteiro n, altere lista octeto s): vazio {
+    para (inteiro i = 0; i < n; i++) {
+        s.acrescente(corte(v % 256))
+        v = v / 256
+    }
+}
+
+funcao marca(const octeto m[], altere lista octeto s): vazio {
+    para cada (octeto x em m) {
+        s.acrescente(x)
+    }
+}
+
+funcao inicio() {
+    inteiro duracao = 2400
+    inteiro amostras = tamanho_de(NOTAS) * duracao
+
+    lista octeto wav
+    adie libere(wav)
+    marca(RIFF, wav)
+    numero(36 + amostras, 4, wav)
+    marca(WAVE, wav)
+    numero(16, 4, wav)
+    numero(1, 2, wav)
+    numero(1, 2, wav)
+    numero(8000, 4, wav)
+    numero(8000, 4, wav)
+    numero(1, 2, wav)
+    numero(8, 2, wav)
+    marca(DADOS, wav)
+    numero(amostras, 4, wav)
+
+    para cada (inteiro f em NOTAS) {
+        inteiro periodo = 8000 / f
+        para (inteiro i = 0; i < duracao; i++) {
+            // silêncio curto para separar as notas
+            se (i > duracao - 200) {
+                wav.acrescente(128)
+            } senao {
+                se (i % periodo < periodo / 2) {
+                    wav.acrescente(160)
+                } senao {
+                    wav.acrescente(96)
+                }
+            }
+        }
+    }
+
+    inteiro total = tamanho_de(wav)
+    octeto ficheiro[] = aloque(total)
+    adie libere(ficheiro)
+    para (inteiro i = 0; i < total; i++) {
+        ficheiro[i] = wav[i]
+    }
+    se (grave_ficheiro("ode.wav", ficheiro, total)) {
+        escreva("ode.wav gravado\n")
+    } senao {
+        escreva("não foi possível gravar\n")
+    }
+}
