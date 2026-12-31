@@ -87,6 +87,9 @@ A opção `--tipagem=segura` torna mais rigorosas as verificações de tipos e t
 | [destaque](exemplos/destaque) | Lê pacotes de dados e recusa tamanhos falsos ou somas erradas | Adilson Rafael |
 | [qr-code](exemplos/qr-code) | Gera um QR code e grava-o em PNG, sem bibliotecas | Mente Mirante (mirante666) |
 | [zlib](exemplos/zlib) | zlib simplificada: comprime em blocos diretos e descomprime Huffman fixo | Adilson Rafael |
+| [brainfuck](exemplos/brainfuck) | Interpretador de Brainfuck | Claude |
+| [musica](exemplos/musica) | Grava a "Ode à Alegria" em WAV, sem bibliotecas | Claude |
+| [regra30](exemplos/regra30) | Autómato celular (regra 30) numa imagem PBM | Claude |
 
 ## Exemplo
 
