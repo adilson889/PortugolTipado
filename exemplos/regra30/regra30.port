@@ -1,26 +1,253 @@
-// Autómato celular (regra 30) desenhado numa imagem PBM
+// regra30.port: Regra 30 gravada em PNG (256x128, 1 bit)
+// Compressão real: zlib com bloco Huffman fixo (RFC 1951, tipo 1)
 
-// cabeçalho "P4\n256 128\n"
-const octeto CABECALHO[] = {80, 52, 10, 50, 53, 54, 32, 49, 50, 56, 10}
+const octeto IHDR[] = {73, 72, 68, 82}
+const octeto IDAT[] = {73, 68, 65, 84}
+const octeto IEND[] = {73, 69, 78, 68}
+const octeto ASSINATURA[] = {137, 80, 78, 71, 13, 10, 26, 10}
+
+// tabelas fixas do DEFLATE (RFC 1951)
+const inteiro BASE_TAM[] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258}
+const inteiro EXTRA_TAM[] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0}
+const inteiro BASE_DIST[] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577}
+const inteiro EXTRA_DIST[] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13}
+
+// deslocamento seguro: multiplica por 2 n vezes, sem <<
+funcao desloque(inteiro valor, inteiro n): inteiro
+    exige valor >= 0 && n >= 0 && n < 31
+{
+    inteiro r = valor
+    para cada (inteiro i em 0..n) {
+        r = r * 2
+    }
+    retorne r
+}
+
+funcao adler32(const octeto d[]): inteiro positivo {
+    inteiro positivo a = 1
+    inteiro positivo b = 0
+    para cada (octeto x em d) {
+        a = (a + x) % 65521
+        b = (b + a) % 65521
+    }
+    retorne b * 65536 + a
+}
+
+funcao escreva_32(inteiro positivo n, altere lista octeto saida): vazio {
+    saida.acrescente(corte(n >> 24))
+    saida.acrescente(corte(n >> 16))
+    saida.acrescente(corte(n >> 8))
+    saida.acrescente(corte(n))
+}
+
+// ---- escritor de bits (LSB primeiro) ----
+estrutura Escritor {
+    inteiro acumulado
+    inteiro bits
+}
+
+implemente Escritor {
+    // escreve n bits, do menos significativo para o mais
+    funcao bits_lsb(inteiro valor, inteiro n, altere lista octeto saida): vazio {
+        para cada (inteiro i em 0..n) {
+            inteiro b = eu.bits
+            inteiro vb = 0
+            se (valor >= 0 && i >= 0 && i < 31) { vb = (valor >> i) & 1 }
+            se (vb >= 0 && b >= 0 && b < 31) {
+                eu.acumulado |= desloque(vb, b)
+            }
+            eu.bits += 1
+            se (eu.bits == 8) {
+                saida.acrescente(corte(eu.acumulado))
+                eu.acumulado = 0
+                eu.bits = 0
+            }
+        }
+    }
+
+    // escreve um código de Huffman (MSB primeiro, em n bits)
+    funcao codigo(inteiro valor, inteiro n, altere lista octeto saida): vazio {
+        para (inteiro i = n - 1; i >= 0; i--) {
+            inteiro bit = 0
+            se (valor >= 0 && i >= 0 && i < 31) { bit = (valor >> i) & 1 }
+            eu.bits_lsb(bit, 1, saida)
+        }
+    }
+
+    funcao alinhe(altere lista octeto saida): vazio {
+        se (eu.bits > 0) {
+            saida.acrescente(corte(eu.acumulado))
+            eu.acumulado = 0
+            eu.bits = 0
+        }
+    }
+}
+
+// ---- códigos fixos do DEFLATE (RFC 1951, 3.2.6) ----
+funcao cod_literal(inteiro s, altere Escritor e, altere lista octeto saida): vazio {
+    se (s <= 143) {
+        e.codigo(0x30 + s, 8, saida)
+    } senao se (s <= 255) {
+        e.codigo(0x190 + (s - 144), 9, saida)
+    } senao se (s <= 279) {
+        e.codigo(s - 256, 7, saida)
+    } senao {
+        e.codigo(0xC0 + (s - 280), 8, saida)
+    }
+}
+
+// distâncias fixas: 5 bits (0..29)
+funcao cod_dist(inteiro d, altere Escritor e, altere lista octeto saida): vazio {
+    e.codigo(d, 5, saida)
+}
+
+// ---- busca de repetições (LZ77) ----
+funcao acha_par(const octeto d[], inteiro pos): inteiro {
+    inteiro melhor = 0
+    inteiro melhor_dist = 0
+    inteiro n = tamanho_de(d)
+
+    // janela de 32768
+    inteiro comeco = pos - 32768
+    se (comeco < 0) { comeco = 0 }
+
+    para (inteiro p = comeco; p < pos; p++) {
+        inteiro comp = 0
+        enquanto (comp < 258 && pos + comp < n && d[p + comp] == d[pos + comp]) {
+            comp += 1
+        }
+        se (comp > melhor) {
+            melhor = comp
+            melhor_dist = pos - p
+            se (melhor == 258) { pare }
+        }
+    }
+
+    se (melhor < 3) {
+        retorne 0
+    }
+    // guarda comprimento nos bits altos: melhor * 65536 + dist
+    retorne melhor * 65536 + melhor_dist
+}
+
+funcao acha_comprimento(inteiro comp): inteiro {
+    para (inteiro i = 0; i < 28; i++) {
+        inteiro extra = EXTRA_TAM[i]
+        se (extra >= 0 && extra < 31) {
+            se (comp >= BASE_TAM[i] && comp < BASE_TAM[i] + desloque(1, extra)) {
+                retorne i
+            }
+        }
+    }
+    retorne 28
+}
+
+funcao acha_distancia(inteiro dist): inteiro {
+    para (inteiro i = 0; i < 30; i++) {
+        inteiro extra = EXTRA_DIST[i]
+        se (extra >= 0 && extra < 31) {
+            se (dist >= BASE_DIST[i] && dist < BASE_DIST[i] + desloque(1, extra)) {
+                retorne i
+            }
+        }
+    }
+    retorne 29
+}
+
+// ---- emissor LZ77 + Huffman fixo (um bloco) ----
+funcao comprima_fixo(const octeto d[], altere lista octeto saida): vazio {
+    saida.acrescente(0x78)
+    saida.acrescente(0x01)
+
+    Escritor e = {0, 0}
+    // BFINAL=1, BTYPE=01 (Huffman fixo)
+    e.bits_lsb(1, 1, saida)
+    e.bits_lsb(1, 2, saida)
+
+    inteiro pos = 0
+    inteiro n = tamanho_de(d)
+    enquanto (pos < n) {
+        inteiro par = acha_par(d, pos)
+        se (par == 0) {
+            cod_literal(d[pos], e, saida)
+            pos += 1
+        } senao {
+            inteiro comp = par / 65536
+            inteiro dist = par % 65536
+
+            inteiro ic = acha_comprimento(comp)
+            inteiro simbolo = 257 + ic
+            cod_literal(simbolo, e, saida)
+            // bits extra do comprimento
+            inteiro extra_c = comp - BASE_TAM[ic]
+            e.bits_lsb(extra_c, EXTRA_TAM[ic], saida)
+
+            inteiro id = acha_distancia(dist)
+            cod_dist(id, e, saida)
+            // bits extra da distância
+            inteiro extra_d = dist - BASE_DIST[id]
+            e.bits_lsb(extra_d, EXTRA_DIST[id], saida)
+
+            pos += comp
+        }
+    }
+    cod_literal(256, e, saida)   // fim de bloco
+    e.alinhe(saida)
+
+    inteiro positivo soma = adler32(d)
+    escreva_32(soma, saida)
+}
+
+// ---- PNG ----
+funcao crc32(inteiro positivo inicial, const octeto d[]): inteiro positivo {
+    inteiro positivo c = inicial
+    para cada (octeto x em d) {
+        c ^= x
+        para (inteiro k = 0; k < 8; k++) {
+            se (c % 2 == 1) {
+                c = (c / 2) ^ 0xEDB88320
+            } senao {
+                c = c / 2
+            }
+        }
+    }
+    retorne c
+}
+
+funcao bloco_png(const octeto nome[], const octeto d[], altere lista octeto png): vazio {
+    inteiro positivo tamanho = 0
+    para cada (octeto x em d) {
+        tamanho++
+    }
+    escreva_32(tamanho, png)
+    para cada (octeto x em nome) { png.acrescente(x) }
+    para cada (octeto x em d) { png.acrescente(x) }
+    inteiro positivo c = crc32(0xFFFFFFFF, nome)
+    c = crc32(c, d)
+    c ^= 0xFFFFFFFF
+    escreva_32(c, png)
+}
 
 funcao inicio() {
     octeto a[256] = {0}
     octeto b[256] = {0}
     a[128] = 1
 
-    lista octeto img
-    adie libere(img)
-    para cada (octeto x em CABECALHO) {
-        img.acrescente(x)
-    }
+    lista octeto pixeis
+    adie libere(pixeis)
 
     para (inteiro y = 0; y < 128; y++) {
+        pixeis.acrescente(0)   // filtro 0
         para (inteiro x = 0; x < 256; x += 8) {
             inteiro v = 0
             para (inteiro j = 0; j < 8; j++) {
                 v = v * 2 + a[x + j]
             }
-            img.acrescente(corte(v))
+            se (v == 0) {
+                pixeis.acrescente(0xFF)
+            } senao {
+                pixeis.acrescente(corte(v ^ 0xFF))
+            }
         }
         para (inteiro x = 0; x < 256; x++) {
             b[x] = corte(a[(x + 255) % 256] ^ (a[x] | a[(x + 1) % 256]))
@@ -30,14 +257,34 @@ funcao inicio() {
         }
     }
 
-    inteiro total = tamanho_de(img)
+    lista octeto cabecalho
+    adie libere(cabecalho)
+    escreva_32(256, cabecalho)
+    escreva_32(128, cabecalho)
+    cabecalho.acrescente(1)
+    para (inteiro i = 0; i < 4; i++) { cabecalho.acrescente(0) }
+
+    lista octeto comprimido
+    adie libere(comprimido)
+    comprima_fixo(pixeis, comprimido)
+
+    lista octeto vazia
+    adie libere(vazia)
+
+    lista octeto png
+    adie libere(png)
+    para cada (inteiro i em 0..8) { png.acrescente(ASSINATURA[i]) }
+    bloco_png(IHDR, cabecalho, png)
+    bloco_png(IDAT, comprimido, png)
+    bloco_png(IEND, vazia, png)
+
+    inteiro total = tamanho_de(png)
     octeto ficheiro[] = aloque(total)
     adie libere(ficheiro)
-    para (inteiro i = 0; i < total; i++) {
-        ficheiro[i] = img[i]
-    }
-    se (grave_ficheiro("regra30.pbm", ficheiro, total)) {
-        escreva("regra30.pbm gravado\n")
+    para (inteiro i = 0; i < total; i++) { ficheiro[i] = png[i] }
+
+    se (grave_ficheiro("regra30.png", ficheiro, total)) {
+        escreva("regra30.png gravado (", total, " octetos)\n")
     } senao {
         escreva("não foi possível gravar\n")
     }
